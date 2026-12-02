@@ -1,27 +1,199 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="CyberWatch network intrusion detection and lakehouse analytics dashboard">
-<title>CyberWatch | Security analytics</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="CyberWatch network intrusion detection: live pipeline and evaluation report">
+<title>CyberWatch | Live detection report</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/app.js"></script>
+</head>
 <body>
-<aside class="sidebar"><a class="brand" href="/" aria-label="CyberWatch home"><span class="brand-icon">C</span><span>CYBER<span class="accent">WATCH</span><small>NETWORK INTELLIGENCE</small></span></a>
-<p class="nav-caption">WORKSPACE</p><nav aria-label="Dashboard sections">
-<button class="nav active" data-view="overview" aria-selected="true">◈ <span>Overview</span></button>
-<button class="nav" data-view="alerts" aria-selected="false">◎ <span>Alert explorer</span><span class="nav-count" id="nav-count">0</span></button>
-<button class="nav" data-view="model" aria-selected="false">◇ <span>Model &amp; data</span></button>
-<button class="nav" data-view="architecture" aria-selected="false">▦ <span>Architecture</span></button></nav>
-<div class="sidebar-bottom"><span class="status-dot"></span>Academic research platform<br><small>HUST · Big Data Storage &amp; Processing</small></div></aside>
-<main><header><div class="breadcrumb">Workspace <span>/</span> <span id="crumb">Overview</span></div><div class="header-actions"><span id="connection" class="connection">Connecting</span><button id="pause" class="button subtle">Pause refresh</button></div></header>
-<div class="page"><div class="heading"><div><p class="eyebrow">NETWORK SECURITY ANALYTICS</p><h1 id="page-title">A clearer view of your traffic.</h1><p class="subtitle">From connection records to actionable security signals.</p></div><div class="filters"><label for="protocol">Protocol</label><select id="protocol"><option value="">All protocols</option></select><button id="refresh" class="button">Refresh ↻</button></div></div>
-<div id="error" class="error" role="alert" hidden></div>
-<div class="notice"><span class="notice-icon">i</span><div><strong id="data-mode">Loading data provenance…</strong><p id="data-note">Detection results and ground-truth labels are kept separate.</p></div><span class="pill" id="backend">LOCAL</span></div>
-<section id="overview" class="view">
-<div class="kpi-grid"><article class="kpi"><p>Connections processed</p><strong id="total">—</strong><small>Accepted, unique flow records</small></article><article class="kpi alert-kpi"><p>Suspicious connections</p><strong id="alert-total">—</strong><small id="alert-rate">— of processed connections</small></article><article class="kpi"><p>Traffic volume</p><strong id="bytes">—</strong><small>Source + destination bytes</small></article><article class="kpi"><p>Quarantined records</p><strong id="rejected">—</strong><small>Failed data quality validation</small></article></div>
-<div class="chart-grid"><article class="panel"><div class="panel-title"><div><h2>Traffic activity</h2><p>Connections and alerts by event minute · UTC</p></div><div class="legend"><span class="teal-dot"></span>Connections <span class="orange-dot"></span>Alerts</div></div><svg id="timeline" viewBox="0 0 760 230" role="img" aria-label="Connections and alerts over time"></svg><p class="chart-note" id="timeline-note"></p></article><article class="panel"><div class="panel-title"><div><h2>Protocol mix</h2><p>Distribution of accepted connections</p></div></div><div id="protocol-bars" class="protocol-bars"></div></article></div>
-<article class="panel"><div class="panel-title"><div><h2>Recent signals</h2><p>Most recent suspicious connections · newest event first</p></div><button class="text-button" data-go="alerts">View all alerts →</button></div><div id="recent-table" class="table-wrap"></div></article>
+<header class="masthead">
+  <div class="title-block">
+    <p class="kicker">CYBERWATCH · HUST · Big Data Storage &amp; Processing</p>
+    <h1>Real-time network intrusion detection: live pipeline and evaluation report</h1>
+    <p class="runline" id="runline">Connecting to backend…</p>
+  </div>
+  <form class="controls" id="controls">
+    <label>Protocol <select id="protocol"><option value="">All</option></select></label>
+    <label>Refresh <select id="interval"><option value="3000">3 s</option><option value="6000" selected>6 s</option><option value="15000">15 s</option></select></label>
+    <button type="button" id="pause">Pause</button>
+    <button type="button" id="refresh">Refresh now</button>
+  </form>
+</header>
+
+<section class="strip" aria-label="Live status" id="strip">
+  <div class="cell state-cell"><span class="cap">Pipeline</span><strong id="s-state" class="state idle">—</strong><small id="s-state-note">—</small></div>
+  <div class="cell wide"><span class="cap">Records processed</span><strong><span id="s-total">—</span><span class="of" id="s-target"></span></strong>
+    <div class="progress" aria-hidden="true"><div id="s-bar"></div></div><small id="s-progress-note">—</small></div>
+  <div class="cell"><span class="cap">Throughput</span><strong id="s-rate">—</strong><small id="s-rate-note">records / s</small></div>
+  <div class="cell"><span class="cap">ETA</span><strong id="s-eta">—</strong><small>to end of replay</small></div>
+  <div class="cell"><span class="cap">Alerts</span><strong id="s-alerts" class="attack">—</strong><small id="s-alert-rate">—</small></div>
+  <div class="cell"><span class="cap">Precision · Recall</span><strong id="s-pr">—</strong><small>live, vs ground truth</small></div>
+  <div class="cell"><span class="cap">F1 · MCC</span><strong id="s-f1">—</strong><small id="s-f1-note">—</small></div>
+  <div class="cell"><span class="cap">Last commit</span><strong id="s-commit">—</strong><small id="s-commit-note">—</small></div>
 </section>
-<section id="alerts" class="view" hidden><article class="panel"><div class="panel-title"><div><h2>Alert explorer</h2><p>Up to 100 recent signals. Risk scores come from the active detection engine.</p></div><label class="search-label">Search <input id="search" type="search" placeholder="Protocol, reason, record ID…"></label></div><div id="alert-table" class="table-wrap"></div></article></section>
-<section id="model" class="view" hidden><div class="model-grid"><article class="panel"><h2>Held-out evaluation</h2><p class="muted">Metrics below describe the saved evaluation run, not the current dashboard filter.</p><div id="evaluation"></div></article><article class="panel"><h2>Data provenance</h2><div id="provenance"></div><p class="muted">UNSW-NB15 was generated in a controlled laboratory. Dataset results do not establish effectiveness on a live enterprise network.</p><h3>Detection contract</h3><p class="muted">The detector uses flow statistics and protocol attributes. Labels, attack categories, addresses, record identifiers and split names are excluded from its inputs.</p></article></div></section>
-<section id="architecture" class="view" hidden><article class="panel"><h2>One contract. Two execution paths.</h2><p class="muted">The local reference demonstrates the workflow. The distributed path uses the actual Big Data engines.</p><div class="architecture-grid"><div class="arch-path"><span class="pill">LOCAL REFERENCE</span><h3>CSV / synthetic JSONL</h3><p>Python ingestion → validation &amp; detection → SQLite → dashboard</p><small>Runs without Docker. It does not emulate Kafka, Spark or Iceberg.</small></div><div class="arch-path distributed"><span class="pill">DISTRIBUTED LAKEHOUSE</span><h3>Historical CSV replay</h3><p>Kafka → Spark Structured Streaming → Iceberg on S3 → Trino → dashboard</p><small>Bronze: original payload · Silver: validated &amp; scored flows · Gold: analytics marts.</small></div></div><div class="architecture-grid"><div><h3>Reliable replay</h3><p class="muted">Stable event IDs support deduplication. Spark checkpoints track offsets. Per-table MERGE operations are retry-safe; the pipeline does not claim a cross-table exactly-once transaction.</p></div><div><h3>Honest time semantics</h3><p class="muted">Train/test CSVs do not contain original timestamps or addresses. Their replay times are simulated; addresses remain unavailable. Alerts apply to completed flow records.</p></div></div></article></section>
-<footer><span>CYBERWATCH / Research &amp; demonstration</span><span id="last-update">Waiting for data</span></footer></div></main>
-</body></html>
+
+<div class="layout">
+<nav class="toc" aria-label="Report sections">
+  <p class="cap">Contents</p>
+  <ol>
+    <li><a href="#s1">Pipeline state</a></li>
+    <li><a href="#s2">Ingestion progress</a></li>
+    <li><a href="#s3">Detection outcomes</a></li>
+    <li><a href="#s4">Scores &amp; threshold</a></li>
+    <li><a href="#s5">Attack categories</a></li>
+    <li><a href="#s6">Traffic profile</a></li>
+    <li><a href="#s7">Classification log</a></li>
+    <li><a href="#s8">Model</a></li>
+    <li><a href="#s9">Provenance &amp; evidence</a></li>
+  </ol>
+  <p class="toc-note" id="toc-note"></p>
+</nav>
+
+<main>
+<div id="error" class="error" role="alert" hidden></div>
+<div class="provenance-note" id="data-note">Loading data provenance…</div>
+
+<section id="s1" class="section">
+  <h2><span class="num">1</span>Pipeline state</h2>
+  <p class="lede">Record counts at each stage, read from the storage layers on every refresh. A highlighted value changed since the previous refresh.</p>
+  <div class="flow" id="flow"></div>
+  <div class="two">
+    <figure class="table-fig"><figcaption><b>Table 1.</b> Data-quality accounting.</figcaption><table class="data" id="quality"></table></figure>
+    <figure class="table-fig"><figcaption><b>Table 2.</b> Run configuration.</figcaption><table class="data" id="config"></table></figure>
+  </div>
+</section>
+
+<section id="s2" class="section">
+  <h2><span class="num">2</span>Ingestion progress</h2>
+  <p class="lede" id="ingest-lede">Each point is one storage commit.</p>
+  <div class="two">
+    <figure><svg id="fig-cumulative" role="img" aria-label="Cumulative records processed"></svg>
+      <figcaption><b>Fig. 1.</b> Cumulative accepted records against wall-clock time since the first commit. Dashed line: size of the replayed split.</figcaption></figure>
+    <figure><svg id="fig-batches" role="img" aria-label="Records per commit"></svg>
+      <figcaption><b>Fig. 2.</b> Records per commit, split into flagged (vermillion) and not flagged (blue).</figcaption></figure>
+  </div>
+  <figure class="table-fig"><figcaption><b>Table 3.</b> Most recent commits, newest first. Batch precision and recall use only that commit's records.</figcaption><div class="scroll"><table class="data" id="commits"></table></div></figure>
+</section>
+
+<section id="s3" class="section">
+  <h2><span class="num">3</span>Detection outcomes against ground truth</h2>
+  <p class="lede">The detector never reads the label. Labels are joined back only here, to measure the predictions. Confidence intervals are 95% Wilson score intervals.</p>
+  <div class="cm-row">
+    <figure class="table-fig"><figcaption><b>Table 4.</b> Live confusion matrix (count and row %).</figcaption><div id="cm-live"></div></figure>
+    <figure class="table-fig grow"><figcaption><b>Table 5.</b> Live metrics compared with the saved held-out evaluation. Δ is in percentage points.</figcaption><div class="scroll"><table class="data" id="metrics"></table></div></figure>
+  </div>
+  <figure><svg id="fig-convergence" role="img" aria-label="Running metrics"></svg>
+    <figcaption><b>Fig. 3.</b> Cumulative precision, recall and F1 as records arrive. Dashed lines: held-out values from <code>reports/evaluation.json</code>.</figcaption></figure>
+</section>
+
+<section id="s4" class="section">
+  <h2><span class="num">4</span>Score distribution and threshold analysis</h2>
+  <p class="lede" id="score-lede">Distribution of the predicted attack probability, by true class.</p>
+  <div class="threshold">
+    <label for="threshold">What-if threshold <output id="threshold-value">0.50</output></label>
+    <input type="range" id="threshold" min="0.02" max="0.98" step="0.02" value="0.5">
+    <label class="check"><input type="checkbox" id="logscale" checked> log y-axis</label>
+    <span id="whatif" class="whatif"></span>
+  </div>
+  <figure><svg id="fig-hist" role="img" aria-label="Score histogram"></svg>
+    <figcaption><b>Fig. 4.</b> Histogram of the score (50 bins of width 0.02). Blue: normal flows. Vermillion: attack flows. Solid line: deployed threshold. Dotted line: what-if threshold.</figcaption></figure>
+  <div class="two">
+    <figure><svg id="fig-roc" role="img" aria-label="ROC curve"></svg>
+      <figcaption><b>Fig. 5.</b> ROC curve from the binned scores. ● deployed threshold, ○ what-if threshold.</figcaption></figure>
+    <figure><svg id="fig-pr" role="img" aria-label="Precision-recall curve"></svg>
+      <figcaption><b>Fig. 6.</b> Precision-recall curve. Dotted line: attack prevalence (the precision of a random classifier).</figcaption></figure>
+  </div>
+  <figure class="table-fig"><figcaption><b>Table 6.</b> Operating points at selected thresholds, from the same live data.</figcaption><div class="scroll"><table class="data" id="thresholds"></table></div></figure>
+</section>
+
+<section id="s5" class="section">
+  <h2><span class="num">5</span>Attack categories</h2>
+  <p class="lede">The model is a binary classifier. Its output is not a category. The UNSW-NB15 category labels show which kinds of attack it detects and which it misses.</p>
+  <figure class="table-fig"><figcaption><b>Table 7.</b> Detection by ground-truth category. For <i>Normal</i>, the flagged share is the false-positive rate.</figcaption><div class="scroll"><table class="data" id="categories"></table></div></figure>
+  <div class="two">
+    <figure><svg id="fig-cat" role="img" aria-label="Detection rate by category"></svg>
+      <figcaption><b>Fig. 7.</b> Share flagged per category, with 95% Wilson intervals. Small categories have wide intervals.</figcaption></figure>
+    <figure><svg id="fig-composition" role="img" aria-label="Composition of alerts and misses"></svg>
+      <figcaption><b>Fig. 8.</b> Flagged (vermillion) and not-flagged (blue) records per true category. For <i>Normal</i>, flagged records are false positives. For attack categories, not-flagged records are missed attacks.</figcaption></figure>
+  </div>
+</section>
+
+<section id="s6" class="section">
+  <h2><span class="num">6</span>Traffic profile</h2>
+  <p class="lede" id="traffic-lede">Accepted flows by protocol, service and connection state.</p>
+  <figure><svg id="fig-timeline" role="img" aria-label="Events per minute"></svg>
+    <figcaption id="timeline-caption"><b>Fig. 9.</b> Flows and alerts per event-time minute (gold <code>minute_stats</code>).</figcaption></figure>
+  <div class="three">
+    <figure class="table-fig"><figcaption><b>Table 8.</b> Protocols.</figcaption><table class="data compact" id="t-proto"></table></figure>
+    <figure class="table-fig"><figcaption><b>Table 9.</b> Services.</figcaption><table class="data compact" id="t-service"></table></figure>
+    <figure class="table-fig"><figcaption><b>Table 10.</b> Connection states.</figcaption><table class="data compact" id="t-state"></table></figure>
+  </div>
+</section>
+
+<section id="s7" class="section">
+  <h2><span class="num">7</span>Classification log</h2>
+  <p class="lede">The most recently stored records with the model's decision and the ground truth. TP: attack flagged. FP: normal flagged. TN: normal passed. FN: attack missed.</p>
+  <div class="log-controls">
+    <div class="seg" role="group" aria-label="Filter">
+      <button type="button" data-log="all" class="on">All recent</button>
+      <button type="button" data-log="alerts">Alerts</button>
+      <button type="button" data-log="errors">Errors (FP + FN)</button>
+    </div>
+    <label>Search <input id="search" type="search" placeholder="id, protocol, service, category…"></label>
+    <span id="log-count" class="muted"></span>
+  </div>
+  <div class="scroll log"><table class="data" id="log"></table></div>
+</section>
+
+<section id="s8" class="section">
+  <h2><span class="num">8</span>Model</h2>
+  <p class="lede" id="model-lede">Saved training and held-out evaluation. These values do not depend on the live data or the protocol filter.</p>
+  <div class="two">
+    <figure class="table-fig"><figcaption><b>Table 11.</b> Training and evaluation set-up.</figcaption><table class="data" id="model-setup"></table></figure>
+    <figure class="table-fig"><figcaption><b>Table 12.</b> Held-out metrics: scikit-learn forest (deployed) and Spark ML forest.</figcaption><table class="data" id="model-compare"></table>
+      <div id="cm-heldout"></div></figure>
+  </div>
+  <div class="two">
+    <figure><svg id="fig-importance" role="img" aria-label="Feature importance"></svg>
+      <figcaption><b>Fig. 10.</b> Mean decrease in impurity for the 12 most important of 37 input features.</figcaption></figure>
+    <div>
+      <h3>Feature contract</h3>
+      <p class="muted" id="features"></p>
+      <h3>Stated limitations</h3>
+      <ul class="limits" id="limits"></ul>
+    </div>
+  </div>
+</section>
+
+<section id="s9" class="section">
+  <h2><span class="num">9</span>Provenance and validation evidence</h2>
+  <p class="lede">Saved reports from earlier runs, with their timestamps. They are not recomputed live.</p>
+  <div class="two">
+    <figure class="table-fig"><figcaption><b>Table 13.</b> Dataset files.</figcaption><div class="scroll"><table class="data" id="provenance"></table></div></figure>
+    <figure class="table-fig"><figcaption><b>Table 14.</b> Integration and validation checks.</figcaption><table class="data" id="checks"></table></figure>
+  </div>
+  <div class="two">
+    <figure class="table-fig"><figcaption><b>Table 15.</b> Measured processing runs.</figcaption><div class="scroll"><table class="data" id="runs"></table></div></figure>
+    <div>
+      <h3>Architecture</h3>
+      <ol class="arch">
+        <li><b>Replay producer</b> reads the CSV and publishes JSON flow records to Kafka at a fixed rate.</li>
+        <li><b>Spark Structured Streaming</b> reads Kafka in 10 s micro-batches and keeps offsets in a checkpoint.</li>
+        <li><b>Bronze</b> keeps every original payload, keyed by a stable event ID. A replay therefore adds nothing.</li>
+        <li><b>Validation</b> sends malformed records to <b>quarantine</b>. A batch with more than 5% rejects is blocked.</li>
+        <li><b>Silver</b> stores validated flows with the random-forest score. <b>Gold</b> stores aggregates and alerts.</li>
+        <li>All layers are <b>Iceberg v2</b> tables on S3-compatible storage. <b>Trino</b> queries them for this page.</li>
+      </ol>
+      <p class="muted">Each table uses an idempotent MERGE keyed by event ID. The three layers are separate commits, so the pipeline does not claim a cross-table transaction. The train/test CSVs have no original timestamps or addresses: event times are simulated and addresses are empty.</p>
+    </div>
+  </div>
+</section>
+
+<footer><span>CYBERWATCH · research demonstration on the UNSW-NB15 laboratory dataset</span><span id="last-update">Waiting for data</span></footer>
+</main>
+</div>
+</body>
+</html>

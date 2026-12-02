@@ -123,6 +123,13 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(data["summary"]["bronze_count"], 51)
         self.assertEqual(data["summary"]["rejected_count"], 1)
         self.assertEqual(sum(r["events"] for r in data["timeline"]), 50)
+        analytics = data["analytics"]
+        outcomes = analytics["outcomes"]
+        self.assertEqual(sum(outcomes[k] for k in ("tp", "fp", "tn", "fn")), 50)
+        self.assertEqual(sum(r["n"] for r in analytics["score_hist"]), 50)
+        self.assertEqual(sum(r["events"] for r in analytics["categories"]), 50)
+        self.assertEqual(sum(r["events"] for r in analytics["ingest"]), 50)
+        self.assertEqual(sum(r["events"] for r in analytics["states"]), 50)
 
     def test_nonfinite_and_nonobject_records_are_quarantined(self):
         bad = dict(next(generate(1)), rate=float("nan"))
@@ -173,6 +180,8 @@ class PipelineTests(unittest.TestCase):
         try:
             with urlopen(base + "/api/dashboard") as r:
                 self.assertEqual(json.load(r)["summary"]["total_events"], 20)
+            with urlopen(base + "/api/evidence") as r:
+                self.assertIn("provenance", json.load(r))
             with urlopen(base + "/") as r:
                 self.assertIn(b"CYBERWATCH", r.read())
                 self.assertIn("default-src", r.headers["Content-Security-Policy"])

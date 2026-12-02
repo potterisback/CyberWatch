@@ -113,13 +113,17 @@ kubectl -n cyberwatch logs -f "$JOB" --pod-running-timeout=2m
 1. `kubectl -n cyberwatch get pods`: each pipeline component runs as a pod.
 2. Terminal 3: the replay acts as a network sensor, sending flow records to Kafka.
 3. Terminal 2: Spark scores each flow with the random forest. `silver_total` rises.
-4. Browser: counters, timeline and **Recent signals** update every 6 s. Open
-   **Alert explorer** for per-flow scores and reasons.
+4. Browser: the sticky status bar (records / 82,332, throughput, ETA, live
+   precision and recall) and every section update every 6 s (3 s is selectable).
+   Section 2 plots each Spark micro-batch commit. Section 7 lists the latest
+   classified flows with their TP / FP / TN / FN outcome.
 5. Fault tolerance, while data flows: `kubectl -n cyberwatch delete pod -l app=stream`.
    Kubernetes starts a new pod, which resumes from its checkpoint with no loss
    or double counting. Rerun the Terminal 2 command to follow the new pod.
-6. **Model & data** tab: held-out precision 87%, recall 94%. About 55% of the test
-   split is attacks by design, which explains the high alert rate.
+6. Sections 3 to 5: the live confusion matrix and metrics converge on the saved
+   held-out evaluation (precision 87%, recall 94%), with ROC/PR curves, a what-if
+   threshold slider and detection rates per attack category. About 55% of the
+   test split is attacks by design, which explains the high alert rate.
 
 The full replay takes about 4.5 minutes. For about 14 minutes, change
 `--rate 300` to `--rate 100` in `k8s/jobs/replay.yaml`. Don't run

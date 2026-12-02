@@ -5,8 +5,30 @@ from __future__ import annotations
 import json
 import sqlite3
 from pathlib import Path
+from time import perf_counter
 
 from .schema import fingerprint, utcnow, validate
+
+# Aggregates shared by the SQLite and Trino dashboards. Ground-truth labels are
+# read here only to evaluate predictions; they never reach the detector.
+SCORE_BINS = 50
+INGEST_BUCKETS = 400
+OUTCOMES = (
+    "COALESCE(SUM(CASE WHEN label=1 AND predicted_label=1 THEN 1 ELSE 0 END),0) AS tp, "
+    "COALESCE(SUM(CASE WHEN label=0 AND predicted_label=1 THEN 1 ELSE 0 END),0) AS fp, "
+    "COALESCE(SUM(CASE WHEN label=0 AND predicted_label=0 THEN 1 ELSE 0 END),0) AS tn, "
+    "COALESCE(SUM(CASE WHEN label=1 AND predicted_label=0 THEN 1 ELSE 0 END),0) AS fn, "
+    "COALESCE(SUM(CASE WHEN label IS NULL THEN 1 ELSE 0 END),0) AS unlabeled"
+)
+CATEGORY_COLUMNS = (
+    "COALESCE(attack_cat,'(unlabelled)') AS attack_cat, COUNT(*) AS events, "
+    "SUM(predicted_label) AS flagged, AVG(score) AS mean_score, "
+    "MIN(score) AS min_score, MAX(score) AS max_score"
+)
+RECORD_COLUMNS = (
+    "event_id,event_time,ingested_at,proto,service,source,src_ip,dst_ip,score,"
+    "predicted_label,engine,reason,label,attack_cat"
+)
 
 
 class Store:
@@ -95,8 +117,13 @@ class Store:
         return stats
 
     def dashboard(self, proto=None, limit=100):
+        started = perf_counter()
         where, args = (" WHERE proto = ?", [proto]) if proto else ("", [])
         with self.connect() as db:
+
+            def rows(sql, params=args):
+                return [dict(row) for row in db.execute(sql, params)]
+
             summary = dict(
                 db.execute(
                     """SELECT COUNT(*) AS total_events,
@@ -120,50 +147,79 @@ class Store:
             summary["alert_rate"] = summary["alert_count"] / max(
                 summary["total_events"], 1
             )
-            timeline = [
-                dict(row)
-                for row in db.execute(
-                    """SELECT substr(event_time,1,16) AS minute,
+            timeline = rows(
+                """SELECT substr(event_time,1,16) AS minute,
                 COUNT(*) AS events, SUM(predicted_label) AS alerts FROM silver"""
-                    + where
-                    + " GROUP BY minute ORDER BY minute DESC LIMIT 120",
-                    args,
-                )
-            ]
+                + where
+                + " GROUP BY minute ORDER BY minute DESC LIMIT 120"
+            )
             timeline.reverse()
-            protocols = [
-                dict(row)
-                for row in db.execute(
-                    """SELECT proto, COUNT(*) AS events,
+            protocols = rows(
+                """SELECT proto, COUNT(*) AS events,
                 SUM(predicted_label) AS alerts FROM silver"""
-                    + where
-                    + " GROUP BY proto ORDER BY events DESC",
-                    args,
-                )
-            ]
-            alerts = [
-                dict(row)
-                for row in db.execute(
-                    """SELECT event_id,event_time,proto,service,source,
-                src_ip,dst_ip,score,engine,reason FROM silver WHERE predicted_label=1"""
-                    + (" AND proto=?" if proto else "")
-                    + " ORDER BY event_time DESC LIMIT ?",
-                    args + [limit],
-                )
-            ]
+                + where
+                + " GROUP BY proto ORDER BY events DESC"
+            )
+            alerts = rows(
+                f"SELECT {RECORD_COLUMNS} FROM silver WHERE predicted_label=1"
+                + (" AND proto=?" if proto else "")
+                + " ORDER BY event_time DESC LIMIT ?",
+                args + [limit],
+            )
             engines = [
                 row[0]
                 for row in db.execute(
                     "SELECT DISTINCT engine FROM silver" + where, args
                 )
             ]
+            state = "json_extract(payload,'$.state')"
+            analytics = dict(
+                outcomes=rows(f"SELECT {OUTCOMES} FROM silver" + where)[0],
+                categories=rows(
+                    f"SELECT {CATEGORY_COLUMNS} FROM silver"
+                    + where
+                    + " GROUP BY attack_cat ORDER BY events DESC"
+                ),
+                score_hist=rows(
+                    f"SELECT MIN(CAST(score*{SCORE_BINS} AS INTEGER),{SCORE_BINS - 1}) AS bin,"
+                    " label, COUNT(*) AS n FROM silver"
+                    + where
+                    + " GROUP BY bin, label"
+                ),
+                services=rows(
+                    "SELECT service AS name, COUNT(*) AS events, SUM(predicted_label) AS alerts"
+                    " FROM silver" + where + " GROUP BY service ORDER BY events DESC"
+                ),
+                states=rows(
+                    f"SELECT COALESCE({state},'-') AS name, COUNT(*) AS events,"
+                    " SUM(predicted_label) AS alerts FROM silver"
+                    + where
+                    + " GROUP BY name ORDER BY events DESC"
+                ),
+                ingest=rows(
+                    "SELECT substr(ingested_at,1,19) || 'Z' AS t, COUNT(*) AS events,"
+                    f" SUM(predicted_label) AS alerts, {OUTCOMES} FROM silver"
+                    + where
+                    + f" GROUP BY t ORDER BY t DESC LIMIT {INGEST_BUCKETS}"
+                )[::-1],
+                recent=rows(
+                    f"SELECT {RECORD_COLUMNS} FROM silver"
+                    + where
+                    + " ORDER BY ingested_at DESC, event_time DESC LIMIT ?",
+                    args + [limit],
+                ),
+                score_bins=SCORE_BINS,
+                ingest_granularity="second",
+            )
         return dict(
             summary=summary,
             timeline=timeline,
             protocols=protocols,
             alerts=alerts,
             engines=engines,
+            analytics=analytics,
             backend="sqlite",
             mode="local reference",
+            query_ms=round((perf_counter() - started) * 1000, 1),
             generated_at=utcnow(),
         )

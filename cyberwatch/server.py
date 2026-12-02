@@ -9,9 +9,32 @@ from urllib.parse import parse_qs, urlsplit
 from .storage import Store
 
 WEB = Path(__file__).parent / "web"
+# Saved run evidence shown on the dashboard. Fixed names: no path comes from a request.
+EVIDENCE = {
+    "spark_evaluation": "spark_evaluation.json",
+    "stream_latest": "stream_latest.json",
+    "kafka_integration": "kafka_integration.json",
+    "spark_integration": "spark_integration.json",
+    "local_benchmark": "local_benchmark.json",
+    "application_validation": "application_validation.json",
+    "spark_real_sample": "spark_real_sample.json",
+}
 
 
-def handler(store, metrics_path="reports/evaluation.json"):
+def read_json(path):
+    path = Path(path)
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    except (OSError, ValueError):
+        return None
+
+
+def handler(
+    store,
+    metrics_path="reports/evaluation.json",
+    reports_dir="reports",
+    provenance_path="data/raw/provenance.json",
+):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             url = urlsplit(self.path)
@@ -29,6 +52,13 @@ def handler(store, metrics_path="reports/evaluation.json"):
                         if path.exists()
                         else {"available": False},
                     )
+                if url.path == "/api/evidence":
+                    evidence = {
+                        key: read_json(Path(reports_dir) / name)
+                        for key, name in EVIDENCE.items()
+                    }
+                    evidence["provenance"] = read_json(provenance_path)
+                    return self.reply(200, evidence)
                 files = {
                     "/": "index.html",
                     "/app.js": "app.js",
