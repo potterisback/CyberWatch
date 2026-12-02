@@ -1,0 +1,86 @@
+# RustFS S3-compatible storage holding the Iceberg warehouse.
+apiVersion: v1
+kind: Service
+metadata:
+  name: object-store
+spec:
+  selector:
+    app: object-store
+  ports:
+    - name: s3
+      port: 9000
+    - name: console
+      port: 9001
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: object-store
+spec:
+  serviceName: object-store
+  replicas: 1
+  selector:
+    matchLabels:
+      app: object-store
+  template:
+    metadata:
+      labels:
+        app: object-store
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:1.0.0
+          ports:
+            - containerPort: 9000
+            - containerPort: 9001
+          env:
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom: {secretKeyRef: {name: s3-credentials, key: AWS_ACCESS_KEY_ID}}
+            - name: RUSTFS_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: s3-credentials, key: AWS_SECRET_ACCESS_KEY}}
+            - {name: RUSTFS_OBS_LOG_STDOUT_ENABLED, value: "true"}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 9000}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /health/ready, port: 9000}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources:
+          requests:
+            storage: 10Gi
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: create-bucket
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: create-bucket
+          image: rustfs/rustfs:1.0.0
+          command: ["/bin/sh", "-c"]
+          envFrom:
+            - secretRef: {name: s3-credentials}
+          args:
+            - >-
+              until curl -sf http://object-store:9000/health/ready >/dev/null; do echo waiting for object-store; sleep 3; done;
+              AUTH="$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY";
+              curl -sf -o /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user "$AUTH" --head http://object-store:9000/warehouse ||
+              curl -sSf --aws-sigv4 aws:amz:us-east-1:s3 --user "$AUTH" -X PUT http://object-store:9000/warehouse

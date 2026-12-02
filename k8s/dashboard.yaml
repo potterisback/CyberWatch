@@ -1,0 +1,44 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: dashboard
+spec:
+  selector:
+    app: dashboard
+  ports:
+    - port: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dashboard
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dashboard
+  template:
+    metadata:
+      labels:
+        app: dashboard
+    spec:
+      initContainers:
+        - name: wait-for-trino
+          image: curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c", "until curl -sf http://trino:8080/v1/info; do echo waiting for trino; sleep 5; done"]
+      containers:
+        - name: dashboard
+          image: cyberwatch-app:1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          envFrom:
+            - configMapRef: {name: app-env}
+          command: ["python", "run.py", "serve", "--backend", "trino", "--trino-url", "http://trino:8080", "--host", "0.0.0.0"]
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            tcpSocket: {port: 8000}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}

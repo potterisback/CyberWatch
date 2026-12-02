@@ -75,6 +75,20 @@ docker compose down
 
 See [RUNBOOK.md](docs/RUNBOOK.md) for batch jobs, Spark ML, recovery and SQL.
 
+### 4. Kubernetes
+
+The same stack runs on a local Kubernetes cluster (Docker Desktop):
+
+```bash
+docker build -f docker/Dockerfile -t cyberwatch-app:1.0 .
+kubectl apply -k k8s
+kubectl -n cyberwatch wait --for=condition=Available deploy --all --timeout=15m
+kubectl create -f k8s/jobs/replay.yaml
+kubectl -n cyberwatch port-forward svc/dashboard 8000:8000
+```
+
+See [Kubernetes deployment](docs/RUNBOOK.md#kubernetes-deployment) in the RUNBOOK.
+
 ## Architecture
 
 ```mermaid

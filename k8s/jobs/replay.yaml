@@ -1,0 +1,30 @@
+# Downloads the checksum-pinned UNSW-NB15 test split and replays it into Kafka.
+# Run with `kubectl create -f` (not apply): generateName gives each run a new name.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: replay-
+  namespace: cyberwatch
+  labels:
+    app.kubernetes.io/part-of: cyberwatch
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: replay
+          image: cyberwatch-app:1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          envFrom:
+            - configMapRef: {name: app-env}
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              python run.py download --mirror &&
+              python run.py produce --bootstrap "$KAFKA_BOOTSTRAP_SERVERS" --file data/raw/test.csv --rate 300
+          resources:
+            requests: {cpu: 200m, memory: 256Mi}
+            limits: {memory: 1Gi}

@@ -1,0 +1,75 @@
+# Spark Structured Streaming: Kafka -> bronze/silver/quarantine/gold Iceberg.
+# Spark runs in local[2] mode inside this pod, as in Docker Compose.
+# The checkpoint lives on a volume so a pod restart resumes from committed
+# Kafka offsets instead of reprocessing the topic.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: stream-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stream
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: stream
+  template:
+    metadata:
+      labels:
+        app: stream
+    spec:
+      initContainers:
+        - name: wait-for-catalog
+          image: curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c", "until curl -sf http://catalog:8181/v1/config; do echo waiting for catalog; sleep 3; done"]
+        - name: wait-for-topic
+          image: apache/kafka:3.9.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - >-
+              until /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:29092 --describe --topic cyberwatch.flows >/dev/null 2>&1;
+              do echo waiting for topic cyberwatch.flows; sleep 5; done
+      containers:
+        - name: stream
+          image: cyberwatch-app:1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          envFrom:
+            - configMapRef: {name: app-env}
+            - secretRef: {name: s3-credentials}
+          command:
+            - spark-submit
+            - --driver-memory
+            - 1500m
+            - --packages
+            - org.apache.iceberg:iceberg-spark-runtime-3.5_2.12:1.9.2,org.apache.iceberg:iceberg-aws-bundle:1.9.2,org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.7
+            - jobs/spark_job.py
+            - stream
+            - --catalog
+            - rest
+            - --model
+            - artifacts/forest.json
+            - --checkpoint
+            - /state/checkpoints/kafka
+            - --report
+            - /state/reports/stream_latest.json
+          volumeMounts:
+            - name: state
+              mountPath: /state
+          resources:
+            requests: {cpu: "1", memory: 2Gi}
+            limits: {memory: 3Gi}
+      volumes:
+        - name: state
+          persistentVolumeClaim:
+            claimName: stream-state

@@ -1,0 +1,72 @@
+# Iceberg REST catalog. Its JDBC store is SQLite on a volume, so it must stay
+# at one replica and restart with Recreate (never two pods on one file).
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog
+spec:
+  selector:
+    app: catalog
+  ports:
+    - port: 8181
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: catalog-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: catalog
+          image: apache/iceberg-rest-fixture:1.9.2
+          ports:
+            - containerPort: 8181
+          envFrom:
+            - secretRef: {name: s3-credentials}
+          env:
+            - {name: AWS_REGION, value: us-east-1}
+            - {name: CATALOG_CATALOG__IMPL, value: org.apache.iceberg.jdbc.JdbcCatalog}
+            - {name: CATALOG_URI, value: "jdbc:sqlite:/data/cyberwatch_catalog.db"}
+            - {name: CATALOG_WAREHOUSE, value: "s3://warehouse/"}
+            - {name: CATALOG_IO__IMPL, value: org.apache.iceberg.aws.s3.S3FileIO}
+            - {name: CATALOG_S3_ENDPOINT, value: "http://object-store:9000"}
+            - {name: CATALOG_S3_PATH__STYLE__ACCESS, value: "true"}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet: {path: /v1/config, port: 8181}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /v1/config, port: 8181}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 100m, memory: 512Mi}
+            limits: {memory: 1Gi}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: catalog-data

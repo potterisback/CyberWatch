@@ -60,6 +60,57 @@ unauthenticated educational stack directly to the internet.
 
 Inside Docker, producer clients must use **kafka:29092**, not localhost:9092.
 
+## Kubernetes deployment
+
+`k8s/` runs the same services on a single-node local cluster. Enable
+Kubernetes in Docker Desktop (Settings → Kubernetes, **kubeadm** option) and
+give Docker at least 16 GB memory (Settings → Resources). With kubeadm, images
+built by Docker are visible to the cluster, so no registry is needed.
+
+```bash
+kubectl config use-context docker-desktop
+docker build -f docker/Dockerfile -t cyberwatch-app:1.0 .
+kubectl apply -k k8s
+kubectl -n cyberwatch get pods -w
+```
+
+Rebuild the image and run `kubectl -n cyberwatch rollout restart deploy/stream
+deploy/dashboard` after code changes; the pods use the code baked into the
+image, not a mount of this folder.
+
+Replay the real test split, and run the end-to-end check:
+
+```bash
+kubectl create -f k8s/jobs/replay.yaml
+kubectl create -f k8s/jobs/smoke.yaml
+kubectl -n cyberwatch get jobs
+kubectl -n cyberwatch logs -f job/<job-name>
+kubectl -n cyberwatch logs -f deploy/stream
+```
+
+Open services from the host with port-forwards (each blocks; use separate terminals):
+
+```bash
+kubectl -n cyberwatch port-forward svc/dashboard 8000:8000
+kubectl -n cyberwatch port-forward svc/trino 8080:8080
+kubectl -n cyberwatch port-forward svc/object-store 9001:9001
+kubectl -n cyberwatch port-forward svc/kafka 9092:9092
+```
+
+| Compose service | Kubernetes object |
+|---|---|
+| kafka, object-store | StatefulSet + Service + PersistentVolumeClaim |
+| kafka-init, create-bucket | Job |
+| catalog | Deployment (1 replica, Recreate) + PVC; SQLite cannot be shared |
+| trino | Deployment; `lake.properties` from a ConfigMap, keys from a Secret |
+| stream | Deployment; Spark `local[2]`; checkpoint on the `stream-state` PVC |
+| dashboard | Deployment + Service |
+| runner | Jobs in `k8s/jobs/` |
+
+Stop everything but **keep data**: `kubectl -n cyberwatch scale deploy,sts --all
+--replicas=0` (scale back with `--replicas=1`). `kubectl delete -k k8s` deletes
+the namespace **and all persisted data**.
+
 ## Actual Spark batch backfill
 
 After preparing JSONL, stop the stream before doing a teaching/demo backfill

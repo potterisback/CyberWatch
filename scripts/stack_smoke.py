@@ -2,10 +2,13 @@
 """Verify an already-running Docker stack with synthetic records.
 
 Does not delete existing data. Synthetic records are explicitly marked. Call
-from the project root after `docker compose up -d --build`.
+from the project root after `docker compose up -d --build`. On Kubernetes,
+run it inside the cluster with --in-cluster (see k8s/jobs/smoke.yaml).
 """
 
+import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,31 +20,34 @@ from cyberwatch.trino_client import TrinoStore
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--in-cluster",
+        action="store_true",
+        help="Produce directly to Kafka instead of via docker compose",
+    )
+    parser.add_argument("--trino-url", default="http://localhost:8080")
+    args = parser.parse_args()
     # A different seed isolates this diagnostic from an ordinary demo replay.
     rows = list(generate(40, seed=314159, split="stack-smoke"))
     path = Path("data/synthetic/stack-smoke.jsonl")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(json.dumps(e) for e in rows), encoding="utf-8")
-    command = [
-        "docker",
-        "compose",
-        "run",
-        "--rm",
-        "runner",
-        "python",
-        "run.py",
-        "produce",
-        "--bootstrap",
-        "kafka:29092",
-        "--file",
-        str(path),
-        "--rate",
-        "100",
-    ]
+    produce = ["--file", str(path), "--rate", "100"]
+    if args.in_cluster:
+        bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:29092")
+        command = [sys.executable, "run.py", "produce", "--bootstrap", bootstrap]
+    else:
+        command = ["docker", "compose", "run", "--rm", "runner", "python"]
+        command += ["run.py", "produce", "--bootstrap", "kafka:29092"]
+    command += produce
     subprocess.run(command, check=True)
-    client = TrinoStore()
+    client = TrinoStore(args.trino_url)
     deadline = time.monotonic() + 300
-    query = "SELECT count(*) n FROM lake.silver.events WHERE split='stack-smoke'"
+    # The producer relabels every record's split as "replay", so match the
+    # generated IDs (hex digests, safe to inline) rather than the split.
+    ids = ",".join(f"'{e['event_id']}'" for e in rows)
+    query = f"SELECT count(*) n FROM lake.silver.events WHERE event_id IN ({ids})"
     last_error = "no records"
     while time.monotonic() < deadline:
         try:

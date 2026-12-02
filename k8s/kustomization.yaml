@@ -1,0 +1,42 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cyberwatch
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: cyberwatch
+
+resources:
+  - namespace.yaml
+  - kafka.yaml
+  - object-store.yaml
+  - catalog.yaml
+  - trino.yaml
+  - stream.yaml
+  - dashboard.yaml
+
+# Stable names so the standalone Jobs in k8s/jobs/ can reference them.
+# After changing these values, run `kubectl -n cyberwatch rollout restart deploy`.
+generatorOptions:
+  disableNameSuffixHash: true
+
+# Local-development defaults, identical to docker-compose.yml. Not real secrets.
+secretGenerator:
+  - name: s3-credentials
+    literals:
+      - AWS_ACCESS_KEY_ID=cyberwatch
+      - AWS_SECRET_ACCESS_KEY=cyberwatch-local-only-2026
+
+configMapGenerator:
+  - name: app-env
+    literals:
+      - CYBERWATCH_CATALOG=rest
+      - ICEBERG_REST_URI=http://catalog:8181
+      - ICEBERG_WAREHOUSE=s3://warehouse/
+      - S3_ENDPOINT=http://object-store:9000
+      - AWS_REGION=us-east-1
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - PYTHONPATH=/app
+  - name: trino-catalog
+    files:
+      - trino/lake.properties

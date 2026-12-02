@@ -1,0 +1,55 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: trino
+spec:
+  selector:
+    app: trino
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trino
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: trino
+  template:
+    metadata:
+      labels:
+        app: trino
+    spec:
+      initContainers:
+        - name: wait-for-catalog
+          image: curlimages/curl:8.11.1
+          command: ["/bin/sh", "-c", "until curl -sf http://catalog:8181/v1/config; do echo waiting for catalog; sleep 3; done"]
+      containers:
+        - name: trino
+          image: trinodb/trino:475
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef: {name: s3-credentials}
+          volumeMounts:
+            - name: catalog
+              mountPath: /etc/trino/catalog/lake.properties
+              subPath: lake.properties
+              readOnly: true
+          readinessProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /v1/info, port: 8080}
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            requests: {cpu: 500m, memory: 2Gi}
+            limits: {memory: 3Gi}
+      volumes:
+        - name: catalog
+          configMap:
+            name: trino-catalog

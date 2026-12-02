@@ -1,0 +1,27 @@
+# End-to-end check: 40 labeled synthetic records through Kafka -> Spark ->
+# Iceberg -> Trino, replayed twice to prove deduplication.
+# Run with `kubectl create -f`, then `kubectl -n cyberwatch logs -f job/<name>`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: smoke-
+  namespace: cyberwatch
+  labels:
+    app.kubernetes.io/part-of: cyberwatch
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: smoke
+          image: cyberwatch-app:1.0
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          envFrom:
+            - configMapRef: {name: app-env}
+          command: ["python", "scripts/stack_smoke.py", "--in-cluster", "--trino-url", "http://trino:8080"]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 512Mi}
