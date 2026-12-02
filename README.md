@@ -75,19 +75,58 @@ docker compose down
 
 See [RUNBOOK.md](docs/RUNBOOK.md) for batch jobs, Spark ML, recovery and SQL.
 
-### 4. Kubernetes
+### 4. Kubernetes (live demo)
 
-The same stack runs on a local Kubernetes cluster (Docker Desktop):
+Needs Docker Desktop with Kubernetes enabled (**kubeadm**) and 16 GB memory
+(Settings → Resources).
+
+**Set up**, once and again after code changes:
 
 ```bash
+kubectl config use-context docker-desktop
 docker build -f docker/Dockerfile -t cyberwatch-app:1.0 .
-kubectl apply -k k8s
-kubectl -n cyberwatch wait --for=condition=Available deploy --all --timeout=15m
-kubectl create -f k8s/jobs/replay.yaml
-kubectl -n cyberwatch port-forward svc/dashboard 8000:8000
 ```
 
-See [Kubernetes deployment](docs/RUNBOOK.md#kubernetes-deployment) in the RUNBOOK.
+**Reset to an empty stack.** Do this before every presentation. Records that
+were already ingested are deduplicated, so a second replay adds nothing new.
+
+```bash
+kubectl delete -k k8s --ignore-not-found     # deletes all stored data
+kubectl apply -k k8s
+kubectl -n cyberwatch wait --for=condition=Available deploy --all --timeout=15m
+```
+
+**Present.** Use three terminals and leave each command running.
+
+```bash
+# Terminal 1: dashboard at http://localhost:8000 (starts at 0)
+kubectl -n cyberwatch port-forward svc/dashboard 8000:8000
+
+# Terminal 2: Spark micro-batches, one every 10 s
+kubectl -n cyberwatch logs -f deploy/stream | grep '^{'
+
+# Terminal 3: start the traffic (download takes ~20 s, then 300 flows/s)
+JOB=$(kubectl create -f k8s/jobs/replay.yaml -o name)
+kubectl -n cyberwatch logs -f "$JOB" --pod-running-timeout=2m
+```
+
+1. `kubectl -n cyberwatch get pods`: each pipeline component runs as a pod.
+2. Terminal 3: the replay acts as a network sensor, sending flow records to Kafka.
+3. Terminal 2: Spark scores each flow with the random forest. `silver_total` rises.
+4. Browser: counters, timeline and **Recent signals** update every 6 s. Open
+   **Alert explorer** for per-flow scores and reasons.
+5. Fault tolerance, while data flows: `kubectl -n cyberwatch delete pod -l app=stream`.
+   Kubernetes starts a new pod, which resumes from its checkpoint with no loss
+   or double counting. Rerun the Terminal 2 command to follow the new pod.
+6. **Model & data** tab: held-out precision 87%, recall 94%. About 55% of the test
+   split is attacks by design, which explains the high alert rate.
+
+The full replay takes about 4.5 minutes. For about 14 minutes, change
+`--rate 300` to `--rate 100` in `k8s/jobs/replay.yaml`. Don't run
+`k8s/jobs/smoke.yaml` on the demo cluster: its 40 synthetic records make the
+dashboard report mixed data.
+
+Details: [Kubernetes deployment](docs/RUNBOOK.md#kubernetes-deployment).
 
 ## Architecture
 
