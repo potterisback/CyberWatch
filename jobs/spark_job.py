@@ -11,6 +11,44 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cyberwatch.spark_pipeline import session, process, text_source, train_spark
 
 
+def record_progress(spark, result, offsets):
+    """Append one row per micro-batch to lake.gold.stream_progress for the dashboard."""
+    from pyspark.sql.types import (
+        LongType,
+        DoubleType,
+        StringType,
+        StructField,
+        StructType,
+    )
+
+    schema = StructType(
+        [
+            StructField("batch_id", LongType()),
+            StructField("received", LongType()),
+            StructField("rejected", LongType()),
+            StructField("silver_total", LongType()),
+            StructField("elapsed_seconds", DoubleType()),
+            StructField("finished_at", StringType()),
+            StructField("kafka_offsets", StringType()),
+        ]
+    )
+    row = (
+        int(result["micro_batch_id"]),
+        int(result["received"]),
+        int(result["rejected"]),
+        int(result["silver_total"]),
+        float(result["elapsed_seconds"]),
+        result["generated_at"],
+        json.dumps(offsets) if offsets else None,
+    )
+    frame = spark.createDataFrame([row], schema)
+    table = "lake.gold.stream_progress"
+    if spark.catalog.tableExists(table):
+        frame.writeTo(table).append()
+    else:
+        frame.writeTo(table).using("iceberg").tableProperty("format-version", "2").create()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=["batch", "stream", "train"])
@@ -93,10 +131,23 @@ def main():
                 )
 
             def consume(frame, batch_id):
+                offsets = None
+                if args.source == "kafka":
+                    from pyspark.sql import functions as F
+
+                    # Highest Kafka offset read per partition in this batch. Unlike
+                    # bronze, this also counts records dropped as duplicates.
+                    offsets = {
+                        str(r["p"]): r["o"]
+                        for r in frame.groupBy(F.col("kafka_partition").alias("p"))
+                        .agg(F.max("kafka_offset").alias("o"))
+                        .collect()
+                    }
                 result = process(
                     spark, frame, args.model, args.spark_model, args.max_reject_ratio
                 )
                 result["micro_batch_id"] = batch_id
+                record_progress(frame.sparkSession, result, offsets)
                 Path(args.report).parent.mkdir(parents=True, exist_ok=True)
                 Path(args.report).write_text(
                     json.dumps(result, indent=2), encoding="utf-8"

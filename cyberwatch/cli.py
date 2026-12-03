@@ -60,6 +60,10 @@ def main(argv=None):
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--backend", choices=["sqlite", "trino"], default="sqlite")
     p.add_argument("--trino-url", default="http://localhost:8080")
+    p.add_argument(
+        "--kafka",
+        help="Kafka bootstrap servers for live offsets (default: $KAFKA_BOOTSTRAP_SERVERS with Trino)",
+    )
     p = sub.add_parser(
         "generate", help="Write reproducible synthetic JSONL (not benchmark data)"
     )
@@ -139,7 +143,7 @@ def main(argv=None):
         elif args.command == "serve":
             from .server import serve
 
-            serve(args.db, args.host, args.port, args.backend, args.trino_url)
+            serve(args.db, args.host, args.port, args.backend, args.trino_url, args.kafka)
         elif args.command in ("generate", "prepare"):
             output = Path(args.out)
             output.parent.mkdir(parents=True, exist_ok=True)

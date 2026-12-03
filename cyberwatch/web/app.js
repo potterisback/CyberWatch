@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const C = {normal: '#0072b2', attack: '#d55e00', good: '#009e73', warn: '#e69f00', alt: '#cc79a7', ink: '#1b1b1b', ink3: '#7a7770', rule: '#ece9e2'};
 
-const state = {snap: null, model: null, evidence: null, polls: [], paused: false, busy: false, timer: null, error: null, logMode: 'all', lastChange: null};
+const state = {snap: null, model: null, evidence: null, live: null, version: null, paused: false, busy: false, timer: null, error: null, logMode: 'all', noLive: false};
 
 /* ---------- formatting ---------- */
 const fmt = n => n === null || n === undefined || Number.isNaN(Number(n)) ? '—' : new Intl.NumberFormat('en-US').format(Math.round(Number(n)));
@@ -129,39 +129,44 @@ function target() {
   if (+s0.synthetic_count === 0 && m && m.testing_rows && !$('protocol').value) return +m.testing_rows;
   return null;
 }
-function observedRate() {
-  const p = state.polls; if (p.length < 2) return NaN;
-  const last = p[p.length - 1]; let first = p[0];
-  for (const q of p) if (last.t - q.t <= 30000) {first = q; break;}
-  return last.t > first.t ? (last.total - first.total) / ((last.t - first.t) / 1000) : NaN;
+// Rate of a server-side counter (records/s) over the last `win` seconds of 1 s pulses.
+function liveRate(key, win = 10) {
+  const h = state.live && state.live.history; if (!h || h.length < 2) return NaN;
+  const last = h[h.length - 1]; if (last[key] === null || last[key] === undefined) return NaN;
+  let first = h[0]; for (const q of h) if (last.t - q.t <= win) {first = q; break;}
+  return last.t > first.t && first[key] !== null ? (last[key] - first[key]) / (last.t - first.t) : NaN;
 }
 
 /* ---------- render: status strip ---------- */
 function renderStrip() {
   const d = state.snap, s0 = d.summary, m = metrics(d.analytics.outcomes), tgt = target();
-  const now = parseT(d.generated_at), last = parseT(s0.last_ingested), ago = (now - last) / 1000;
-  const rate = observedRate(), cs = commits(), lastC = cs[cs.length - 1];
+  const L = state.live, filtered = !!$('protocol').value;
+  const now = parseT(L ? L.at : d.generated_at), last = parseT(L && L.last_ingested ? L.last_ingested : s0.last_ingested), ago = (now - last) / 1000;
+  const rate = liveRate('silver', 10), cs = commits(), lastC = cs[cs.length - 1];
+  const lag = L && L.kafka_lag !== undefined ? +L.kafka_lag : NaN, pubRate = liveRate('produced', 5);
+  const total = L && !filtered ? +L.silver : +s0.total_events;
   let label = 'Idle', cls = 'idle', note = 'no commits yet';
   if (state.error) {label = 'Unreachable'; cls = 'down'; note = 'backend did not answer';}
   else if (state.paused) {label = 'Paused'; cls = 'paused'; note = 'refresh paused';}
   else if (!+s0.total_events) {label = 'Waiting'; cls = 'idle'; note = 'no records stored';}
-  else if (ago <= 25 || rate > 0) {label = 'Streaming'; cls = 'live'; note = 'commit ' + dur(ago) + ' ago';}
+  else if (ago <= 15 || rate > 0 || lag > 0 || pubRate > 0) {label = 'Streaming'; cls = 'live'; note = 'commit ' + dur(ago) + ' ago';}
   else {const done = tgt && +s0.total_events >= tgt; label = done ? 'Complete' : 'Idle'; cls = done ? 'done' : 'idle'; note = 'last commit ' + dur(ago) + ' ago';}
   const st = $('s-state'); st.textContent = label; st.className = 'state ' + cls; $('s-state-note').textContent = note;
-  setText('s-total', fmt(s0.total_events));
+  setText('s-total', fmt(total));
   $('s-target').textContent = tgt ? ' / ' + fmt(tgt) : '';
-  const frac = tgt ? Math.min(1, +s0.total_events / tgt) : (+s0.total_events ? 1 : 0);
+  const frac = tgt ? Math.min(1, total / tgt) : (total ? 1 : 0);
   $('s-bar').style.width = frac * 100 + '%';
   $('s-progress-note').textContent = tgt ? pct(frac, 1) + ' of the test split replayed' : (+s0.synthetic_count ? 'synthetic demo data' : 'split size unknown') + ($('protocol').value ? ' · filtered' : '');
   setText('s-rate', Number.isFinite(rate) ? fmt(rate) : '—');
-  const cRates = cs.slice(-6).map(c => c.rate).filter(Number.isFinite);
-  $('s-rate-note').textContent = 'rec/s, last 30 s' + (cRates.length ? ' · commits ' + fmt(cRates.reduce((a, b) => a + b, 0) / cRates.length) : '');
-  setText('s-eta', tgt && rate > 0 && +s0.total_events < tgt ? dur((tgt - s0.total_events) / rate) : tgt && +s0.total_events >= tgt ? 'done' : '—');
+  $('s-rate-note').textContent = Number.isFinite(pubRate) ? 'published ' + fmt(pubRate) + '/s' : 'records / s, last 10 s';
+  setText('s-lag', Number.isFinite(lag) ? fmt(lag) : '—');
+  const slow = liveRate('silver', 30);
+  $('s-eta').textContent = tgt && total >= tgt ? 'replay complete' : tgt && slow > 0 ? 'ETA ' + dur((tgt - total) / slow) : Number.isFinite(lag) ? 'waiting in Kafka' : 'no Kafka (local mode)';
   setText('s-alerts', fmt(s0.alert_count)); $('s-alert-rate').textContent = pct(s0.alert_rate) + ' of records';
   setText('s-pr', m.P ? pct(m.precision) + ' · ' + pct(m.recall) : '—');
   setText('s-f1', m.P ? dec(m.f1) + ' · ' + dec(m.mcc) : '—'); $('s-f1-note').textContent = m.n ? fmt(m.n) + ' labelled' : 'no labels';
   setText('s-commit', lastC ? '+' + fmt(lastC.events) : '—'); $('s-commit-note').textContent = lastC ? clock(lastC.t) + ' UTC · ' + d.analytics.ingest_granularity : '—';
-  $('runline').textContent = `Backend: ${d.mode} (${d.backend}) · engine: ${d.engines.join(', ') || 'none'} · query ${fmt(d.query_ms)} ms · snapshot ${isoShort(d.generated_at)} UTC`;
+  $('runline').textContent = `Backend: ${d.mode} (${d.backend}) · engine: ${d.engines.join(', ') || 'none'} · analysis query ${fmt(d.query_ms)} ms` + (L ? ` · live counters ${fmt(L.pulse_ms)} ms, every 1 s` : '') + ` · snapshot ${isoShort(d.generated_at)} UTC`;
 }
 
 /* ---------- §1 pipeline ---------- */
@@ -203,7 +208,8 @@ function renderPipeline() {
     ['Last ingestion (UTC)', isoShort(s0.last_ingested)],
     ['Commit granularity', d.analytics.ingest_granularity + ' (' + d.analytics.ingest.length + ' shown, max 400)'],
     ['Dashboard query latency', fmt(d.query_ms) + ' ms'],
-    ['Refresh interval', (+$('interval').value / 1000) + ' s' + (state.paused ? ' (paused)' : '')],
+    ['Live counter refresh', state.live ? '1 s (' + fmt(state.live.pulse_ms) + ' ms)' + (state.paused ? ', paused' : '') : 'every 3 s (no live cache)'],
+    ['Kafka offsets', state.live && state.live.kafka_configured ? (state.live.kafka_produced !== undefined ? 'read every second' : 'configured, not reachable') : 'not configured'],
     ['Protocol filter', $('protocol').value || 'none'],
   ]);
 }
@@ -544,6 +550,154 @@ function renderNote() {
     : 'UNSW-NB15 historical laboratory data replayed as a stream. Event times are simulated. Labels are used only to measure the predictions, never as model input.';
 }
 
+/* ---------- §0 live stream ---------- */
+const live = {nodes: null, backend: null, dots: [], links: [], raster: [], pending: [], sampleKey: null, last: performance.now(), scale: 1};
+function pipelineSpec(backend) {
+  return backend === 'trino' ? [
+    {id: 'src', title: 'Replay producer', sub: 'UNSW-NB15 test.csv'},
+    {id: 'kafka', title: 'Kafka topic', sub: 'cyberwatch.flows', store: true},
+    {id: 'spark', title: 'Spark streaming', sub: 'validate + score'},
+    {id: 'bronze', title: 'Iceberg bronze', sub: 'raw payloads', store: true},
+    {id: 'silver', title: 'Iceberg silver', sub: 'scored flows', store: true},
+    {id: 'gold', title: 'Iceberg gold', sub: 'alerts + aggregates', store: true},
+    {id: 'page', title: 'Trino → page', sub: 'SQL, 1 s counters'},
+  ] : [
+    {id: 'src', title: 'CSV / generator', sub: 'local file'},
+    {id: 'spark', title: 'Python ingest', sub: 'validate + score'},
+    {id: 'bronze', title: 'SQLite bronze', sub: 'raw payloads', store: true},
+    {id: 'silver', title: 'SQLite silver', sub: 'scored flows', store: true},
+    {id: 'gold', title: 'Alerts', sub: 'flagged flows', store: true},
+    {id: 'page', title: 'SQLite → page', sub: 'SQL, 1 s counters'},
+  ];
+}
+function buildPipeline(backend) {
+  const spec = pipelineSpec(backend), nodes = {};
+  const svg = $('fig-pipeline'), W = 1200, H = 150, n = spec.length, gap = 34, w = (W - 20 - gap * (n - 1)) / n, h = 78, y = 34;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.replaceChildren();
+  live.links = [];
+  spec.forEach((nd, i) => {
+    const x = 10 + i * (w + gap);
+    if (i) {
+      const x0 = x - gap, line = s('line', {x1: x0, x2: x, y1: y + h / 2, y2: y + h / 2, class: 'link'}); svg.append(line);
+      svg.append(s('path', {d: `M${x - 6},${y + h / 2 - 4} L${x},${y + h / 2} L${x - 6},${y + h / 2 + 4}`, class: 'link'}));
+      const rate = s('text', {x: x0 + gap / 2, y: y + h + 18, 'text-anchor': 'middle', class: 'rate'}, '');
+      svg.append(rate); live.links.push({x0, x1: x, y: y + h / 2, rateEl: rate, from: spec[i - 1].id, to: nd.id, acc: 0});
+    }
+    const g = s('g', {class: 'node' + (nd.store ? ' store' : '') + (nd.off ? ' off' : '')});
+    g.append(s('rect', {x, y, width: w, height: h, rx: 2}));
+    g.append(s('text', {x: x + 9, y: y + 17, class: 'title'}, nd.title));
+    const val = s('text', {x: x + 9, y: y + 41, class: 'val'}, '—'), sub = s('text', {x: x + 9, y: y + 59, class: 'sub'}, nd.sub), sub2 = s('text', {x: x + 9, y: y + 71, class: 'sub'}, '');
+    g.append(val, sub, sub2); svg.append(g); nodes[nd.id] = {val, sub, sub2};
+  });
+  live.dotLayer = s('g'); svg.append(live.dotLayer);
+  live.scaleEl = s('text', {x: W - 10, y: 16, 'text-anchor': 'end', class: 'rate'}, ''); svg.append(live.scaleEl);
+  svg.append(s('text', {x: 10, y: 16, class: 'rate'}, backend === 'trino' ? 'Kubernetes / Docker: Kafka → Spark Structured Streaming → Iceberg (S3) → Trino' : 'Local reference: no Kafka, Spark or Iceberg'));
+  live.nodes = nodes; live.backend = backend; live.dots = [];
+}
+function linkRates() {
+  const L = state.live || {}, d = state.snap, alertShare = d ? +d.summary.alert_rate || 0 : 0;
+  const silver = Math.max(0, liveRate('silver', 2) || 0);
+  return {
+    'src>kafka': Math.max(0, liveRate('produced', 3) || 0), 'kafka>spark': Math.max(0, liveRate('consumed', 4) || 0),
+    'spark>bronze': Math.max(0, liveRate('bronze', 4) || 0), 'bronze>silver': silver,
+    'silver>gold': silver * alertShare, 'gold>page': L.at ? 1 : 0,
+    // Local mode: ingest writes straight from the file into SQLite.
+    'src>spark': state.snap && state.snap.backend !== 'trino' ? silver : 0,
+  };
+}
+function renderLive() {
+  const d = state.snap; if (!d) return;
+  if (live.backend !== d.backend) buildPipeline(d.backend);
+  const L = state.live || {}, N = live.nodes, s0 = d.summary, kafka = L.kafka_produced !== undefined;
+  const put = (id, val, sub2) => {if (!N[id]) return; N[id].val.textContent = val; N[id].sub2.textContent = sub2 || '';};
+  const pub = liveRate('produced', 5);
+  if (d.backend === 'trino') {
+    put('src', Number.isFinite(pub) ? fmt(pub) + ' /s' : '—', 'published rate');
+    put('kafka', kafka ? fmt(L.kafka_produced) : 'n/a', kafka ? 'lag ' + fmt(L.kafka_lag) + ' · ' + L.kafka_partitions + ' parts' : 'offsets not reachable');
+    const consumed = liveRate('consumed', 10);
+    put('spark', kafka ? fmt(L.kafka_consumed) : fmt(L.bronze), consumed > 0 ? 'reading ' + fmt(consumed) + '/s' : 'offsets consumed · idle');
+  } else {
+    put('src', fmt(L.bronze !== undefined ? L.bronze : s0.bronze_count), 'records read');
+    put('spark', Number.isFinite(liveRate('silver', 10)) ? fmt(liveRate('silver', 10)) + ' /s' : '—', 'rejected ' + fmt(L.rejected));
+  }
+  put('bronze', fmt(L.bronze !== undefined ? L.bronze : s0.bronze_count), 'quarantine ' + fmt(L.rejected !== undefined ? L.rejected : s0.rejected_count));
+  put('silver', fmt(L.silver !== undefined ? L.silver : s0.total_events), Number.isFinite(liveRate('silver', 10)) ? fmt(liveRate('silver', 10)) + ' /s (10 s)' : '');
+  put('gold', fmt(s0.alert_count), pct(s0.alert_rate) + ' flagged');
+  put('page', fmt(d.query_ms) + ' ms', 'counters ' + (L.pulse_ms !== undefined ? fmt(L.pulse_ms) + ' ms' : '—'));
+  const rates = linkRates(), peak = Math.max(1, ...live.links.map(l => rates[l.from + '>' + l.to] || 0));
+  live.scale = Math.max(1, Math.ceil(peak / 10));
+  live.scaleEl.textContent = '1 dot ≈ ' + fmt(live.scale) + ' record' + (live.scale > 1 ? 's' : '');
+  for (const l of live.links) {const r = rates[l.from + '>' + l.to]; l.rate = r || 0; l.rateEl.textContent = l.to === 'page' ? '1 query/s' : r > 0 ? fmt(r) + '/s' : '';}
+  renderRates();
+}
+function renderRates() {
+  const h = (state.live && state.live.history) || [], f = frame('fig-rates', 620, 300, {l: 52, r: 56, t: 22, b: 40});
+  if (h.length < 3) {emptyChart(f, 'Collecting 1 s samples…'); return;}
+  const now = h[h.length - 1].t, rate = (key, i) => {const win = key === 'silver' ? 10 : 5; let j = i; while (j > 0 && h[i].t - h[j].t < win) j--; return h[i][key] !== null && h[j][key] !== null && h[i].t > h[j].t ? Math.max(0, (h[i][key] - h[j][key]) / (h[i].t - h[j].t)) : NaN;};
+  const pts = h.map((p, i) => ({x: p.t - now, pub: rate('produced', i), sto: rate('silver', i), lag: p.produced !== null && p.consumed !== null ? Math.max(0, p.produced - p.consumed) : NaN}));
+  const maxR = Math.max(10, ...pts.flatMap(p => [p.pub, p.sto]).filter(Number.isFinite)) * 1.1, maxL = Math.max(10, ...pts.map(p => p.lag).filter(Number.isFinite)) * 1.1;
+  const x = lin(-180, 0, f.m.l, f.w - f.m.r), y = lin(0, maxR, f.h - f.m.b, f.m.t), yl = lin(0, maxL, f.h - f.m.b, f.m.t);
+  axes(f, x, y, {xt: [-180, -120, -60, 0], yt: niceTicks(0, maxR, 4), xf: v => v ? v + ' s' : 'now', xl: 'time', yl: 'records / s'});
+  const lagPts = pts.filter(p => Number.isFinite(p.lag) && p.x >= -180);
+  if (lagPts.length > 1) {
+    f.add(s('path', {d: path(lagPts.map(p => [x(p.x), yl(p.lag)])) + `L${x(lagPts[lagPts.length - 1].x)},${yl(0)}L${x(lagPts[0].x)},${yl(0)}Z`, fill: C.attack, 'fill-opacity': 0.12, stroke: 'none'}));
+    for (const v of niceTicks(0, maxL, 4)) f.add(s('text', {x: f.w - f.m.r + 6, y: yl(v) + 3.5, fill: C.attack}, short(v)));
+    f.add(s('text', {x: f.w - 8, y: f.m.t - 8, 'text-anchor': 'end', fill: C.attack}, 'lag'));
+  }
+  const vis = pts.filter(p => p.x >= -180);
+  f.add(s('path', {d: path(vis.map(p => [x(p.x), y(p.pub)])), fill: 'none', stroke: C.normal, 'stroke-width': 1.8}));
+  f.add(s('path', {d: path(vis.map(p => [x(p.x), y(p.sto)])), fill: 'none', stroke: C.ink, 'stroke-width': 1.8}));
+  legend(f, (h.some(p => p.produced !== null) ? [['published to Kafka', C.normal]] : []).concat([['stored in silver', C.ink]]), f.m.l + 8, 10);
+}
+// Queue the latest commit's records so they appear spread over the commit interval.
+function queueSample() {
+  const d = state.snap, a = d && d.analytics; if (!a || !a.sample || !a.sample.length) return;
+  const key = d.summary.last_ingested + '|' + d.summary.total_events; if (key === live.sampleKey) return;
+  live.sampleKey = key;
+  const gaps = commits().slice(-5).map(c => c.gap).filter(g => Number.isFinite(g) && g > 0);
+  const spread = Math.min(12, Math.max(1, gaps.length ? gaps.reduce((p, q) => p + q, 0) / gaps.length : 3));
+  // Draw a random subset of at most 150 flows per commit so the raster stays readable.
+  const now = performance.now() / 1000, rows = [...a.sample].sort(() => Math.random() - 0.5).slice(0, 150);
+  rows.forEach((r, i) => live.pending.push({at: now + spread * i / rows.length, score: +r.score, o: outcome(r), j: (Math.random() - 0.5) * 0.012}));
+}
+const OUT_COLOR = {TP: C.good, FP: C.warn, TN: '#a8a49b', FN: C.attack, NA: C.ink3};
+function drawRaster(now) {
+  const cv = $('raster'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight; if (!W) return;
+  if (cv.width !== Math.round(W * dpr)) {cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);}
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const m = {l: 42, r: 10, t: 24, b: 26}, x = t => W - m.r - (now - t) / 60 * (W - m.l - m.r), y = v => H - m.b - v * (H - m.t - m.b);
+  while (live.pending.length && live.pending[0].at <= now) live.raster.push(live.pending.shift());
+  live.pending.sort((p, q) => p.at - q.at);
+  live.raster = live.raster.filter(p => now - p.at <= 60);
+  g.font = '10.5px "SF Mono", ui-monospace, Menlo, monospace'; g.fillStyle = '#4a4a4a'; g.strokeStyle = '#ece9e2'; g.lineWidth = 1;
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) {g.beginPath(); g.moveTo(m.l, y(v)); g.lineTo(W - m.r, y(v)); g.stroke(); g.textAlign = 'right'; g.fillText(v.toFixed(2), m.l - 6, y(v) + 3.5);}
+  g.textAlign = 'center'; for (const t of [60, 45, 30, 15, 0]) g.fillText(t ? '−' + t + ' s' : 'now', x(now - t), H - 8);
+  g.strokeStyle = '#1b1b1b'; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(m.l, y(0.5)); g.lineTo(W - m.r, y(0.5)); g.stroke(); g.setLineDash([]);
+  const counts = {TP: 0, FP: 0, TN: 0, FN: 0};
+  for (const p of live.raster) {
+    if (counts[p.o] !== undefined) counts[p.o]++;
+    const age = (now - p.at) / 60; g.globalAlpha = Math.max(0.25, 1 - age * 0.7); g.fillStyle = OUT_COLOR[p.o] || C.ink3;
+    g.beginPath(); g.arc(x(p.at), y(Math.min(1, Math.max(0, p.score + p.j))), age < 0.02 ? 3.2 : 2.2, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1; g.textAlign = 'left'; let lx = m.l;
+  for (const k of ['TP', 'FP', 'TN', 'FN']) {g.fillStyle = OUT_COLOR[k]; g.fillRect(lx, 8, 9, 9); g.fillStyle = '#1b1b1b'; const t = `${k} ${counts[k]}`; g.fillText(t, lx + 13, 16); lx += 22 + g.measureText(t).width;}
+  g.fillStyle = '#7a7770'; g.textAlign = 'right'; g.fillText('score ↑   ' + live.raster.length + ' flows in 60 s window', W - m.r, 16);
+}
+function animate(t) {
+  const now = t / 1000, dt = Math.min(0.1, now - live.last / 1000); live.last = t;
+  if (live.dotLayer && !state.paused) {
+    for (const l of live.links) {
+      l.acc += (l.to === 'page' ? 1 : l.rate / live.scale) * dt;
+      while (l.acc >= 1) {l.acc -= 1; const c = s('circle', {r: 2.4, cy: l.y, cx: l.x0, fill: l.to === 'page' ? C.ink3 : C.normal}); live.dotLayer.append(c); live.dots.push({el: c, l, born: now});}
+    }
+    live.dots = live.dots.filter(dot => {const k = (now - dot.born) / 0.9; if (k >= 1) {dot.el.remove(); return false;} dot.el.setAttribute('cx', (dot.l.x0 + (dot.l.x1 - dot.l.x0) * k).toFixed(1)); return true;});
+    if (live.dots.length > 400) live.dots.splice(0, live.dots.length - 400).forEach(dd => dd.el.remove());
+  }
+  if (!state.paused) drawRaster(now);
+  requestAnimationFrame(animate);
+}
+
+/* ---------- main loop ---------- */
 /* ---------- main loop ---------- */
 function renderAll() {
   const steps = [renderNote, renderStrip, renderPipeline, renderIngest, renderOutcomes, renderScores, renderCategories, renderTraffic, renderLog, renderModel, renderEvidence];
@@ -555,21 +709,40 @@ async function refresh() {
   try {
     const q = $('protocol').value ? '?proto=' + encodeURIComponent($('protocol').value) : '';
     const data = await getJSON('/api/dashboard' + q);
-    state.snap = data; state.error = null; $('error').hidden = true;
-    state.polls.push({t: Date.now(), total: +data.summary.total_events}); if (state.polls.length > 60) state.polls.shift();
-    renderAll();
-    $('last-update').textContent = 'Snapshot ' + new Date().toLocaleTimeString('en-GB') + ' local · backend ' + data.backend;
+    state.snap = data; state.version = data.version; state.error = null; $('error').hidden = true;
+    renderAll(); queueSample(); renderLive();
+    $('last-update').textContent = 'Analysis snapshot ' + new Date().toLocaleTimeString('en-GB') + ' local · backend ' + data.backend;
   } catch (e) {
     state.error = e.message; $('error').textContent = 'Could not load data: ' + e.message + '. Retrying automatically.'; $('error').hidden = false;
     if (state.snap) renderStrip(); else {const st = $('s-state'); st.textContent = 'Unreachable'; st.className = 'state down';}
-  } finally {state.busy = false; $('refresh').disabled = false; schedule();}
+  } finally {state.busy = false; $('refresh').disabled = false;}
 }
-function schedule() {clearTimeout(state.timer); if (!state.paused) state.timer = setTimeout(refresh, +$('interval').value);}
+// Every second: read the server's cached counters (fast), and reload the full
+// analysis only when the server reports a new snapshot version.
+async function pulse() {
+  clearTimeout(state.timer);
+  if (!state.paused) {
+    try {
+      if (state.noLive) await refresh();
+      else {
+        const L = await getJSON('/api/live');
+        state.live = L;
+        if (L.error) {state.error = L.error; $('error').textContent = 'Backend error: ' + L.error + '. Showing the last good snapshot.'; $('error').hidden = false;}
+        else if (state.error && state.snap) {state.error = null; $('error').hidden = true;}
+        if (!state.snap || L.version !== state.version) await refresh();
+        else {renderStrip(); renderLive();}
+      }
+    } catch (e) {
+      if (/disabled|Not found/i.test(e.message)) state.noLive = true;
+      else {state.error = e.message; $('error').textContent = 'Dashboard server not reachable: ' + e.message + '. Retrying.'; $('error').hidden = false; if (state.snap) renderStrip();}
+    }
+  }
+  state.timer = setTimeout(pulse, state.noLive ? 3000 : 1000);
+}
 
-$('pause').addEventListener('click', () => {state.paused = !state.paused; $('pause').textContent = state.paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', state.paused); if (state.snap) renderStrip(); schedule();});
+$('pause').addEventListener('click', () => {state.paused = !state.paused; $('pause').textContent = state.paused ? 'Resume' : 'Pause'; $('pause').classList.toggle('on', state.paused); if (state.snap) renderStrip(); pulse();});
 $('refresh').addEventListener('click', refresh);
-$('interval').addEventListener('change', schedule);
-$('protocol').addEventListener('change', () => {state.polls = []; refresh();});
+$('protocol').addEventListener('change', () => refresh());
 $('threshold').addEventListener('input', () => state.snap && renderScores());
 $('logscale').addEventListener('change', () => state.snap && renderScores());
 $('search').addEventListener('input', () => state.snap && renderLog());
@@ -580,5 +753,6 @@ $('controls').addEventListener('submit', e => e.preventDefault());
   const [model, evidence] = await Promise.allSettled([getJSON('/api/model'), getJSON('/api/evidence')]);
   state.model = model.status === 'fulfilled' && model.value.available !== false ? model.value : null;
   state.evidence = evidence.status === 'fulfilled' ? evidence.value : null;
-  refresh();
+  requestAnimationFrame(animate);
+  pulse();
 })();

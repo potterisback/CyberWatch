@@ -17,7 +17,6 @@
   </div>
   <form class="controls" id="controls">
     <label>Protocol <select id="protocol"><option value="">All</option></select></label>
-    <label>Refresh <select id="interval"><option value="3000">3 s</option><option value="6000" selected>6 s</option><option value="15000">15 s</option></select></label>
     <button type="button" id="pause">Pause</button>
     <button type="button" id="refresh">Refresh now</button>
   </form>
@@ -27,8 +26,8 @@
   <div class="cell state-cell"><span class="cap">Pipeline</span><strong id="s-state" class="state idle">—</strong><small id="s-state-note">—</small></div>
   <div class="cell wide"><span class="cap">Records processed</span><strong><span id="s-total">—</span><span class="of" id="s-target"></span></strong>
     <div class="progress" aria-hidden="true"><div id="s-bar"></div></div><small id="s-progress-note">—</small></div>
-  <div class="cell"><span class="cap">Throughput</span><strong id="s-rate">—</strong><small id="s-rate-note">records / s</small></div>
-  <div class="cell"><span class="cap">ETA</span><strong id="s-eta">—</strong><small>to end of replay</small></div>
+  <div class="cell"><span class="cap">Stored / s</span><strong id="s-rate">—</strong><small id="s-rate-note">records / s, last 10 s</small></div>
+  <div class="cell"><span class="cap">Kafka lag</span><strong id="s-lag">—</strong><small id="s-eta">—</small></div>
   <div class="cell"><span class="cap">Alerts</span><strong id="s-alerts" class="attack">—</strong><small id="s-alert-rate">—</small></div>
   <div class="cell"><span class="cap">Precision · Recall</span><strong id="s-pr">—</strong><small>live, vs ground truth</small></div>
   <div class="cell"><span class="cap">F1 · MCC</span><strong id="s-f1">—</strong><small id="s-f1-note">—</small></div>
@@ -39,6 +38,7 @@
 <nav class="toc" aria-label="Report sections">
   <p class="cap">Contents</p>
   <ol>
+    <li value="0"><a href="#s0">Live stream</a></li>
     <li><a href="#s1">Pipeline state</a></li>
     <li><a href="#s2">Ingestion progress</a></li>
     <li><a href="#s3">Detection outcomes</a></li>
@@ -55,6 +55,19 @@
 <main>
 <div id="error" class="error" role="alert" hidden></div>
 <div class="provenance-note" id="data-note">Loading data provenance…</div>
+
+<section id="s0" class="section">
+  <h2><span class="num">0</span>Live stream</h2>
+  <p class="lede" id="live-lede">The dashboard server reads the record counters and the Kafka offsets every second. The full analysis below reloads only when a new commit lands.</p>
+  <figure><svg id="fig-pipeline" role="img" aria-label="Animated dataflow"></svg>
+    <figcaption><b>Fig. A.</b> Dataflow with values updated each second. Dot density on each link follows the measured rate on that link. Spark moves records in micro-batches, so its link pulses.</figcaption></figure>
+  <div class="two">
+    <figure><canvas id="raster" aria-label="Live flow raster"></canvas>
+      <figcaption><b>Fig. B.</b> Flow raster for the last 60 s. Each dot is one stored flow from the latest commit (a random sample of up to 150 per commit), drawn spread over the time until the next commit. Height: model score. Colour: outcome against ground truth. Line: threshold 0.5.</figcaption></figure>
+    <figure><svg id="fig-rates" role="img" aria-label="Live rates"></svg>
+      <figcaption><b>Fig. C.</b> Records per second over the last 3 minutes published to Kafka (blue, 5 s average) and stored in silver (black, 10 s average, because Spark stores in bursts). Shaded: Kafka consumer lag, on the right axis.</figcaption></figure>
+  </div>
+</section>
 
 <section id="s1" class="section">
   <h2><span class="num">1</span>Pipeline state</h2>

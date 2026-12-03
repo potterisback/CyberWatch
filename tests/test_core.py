@@ -20,7 +20,7 @@ from cyberwatch.schema import (
     feature_vector,
     validate,
 )
-from cyberwatch.server import handler
+from cyberwatch.server import Live, handler
 from cyberwatch.storage import Store
 from cyberwatch.synthetic import generate
 
@@ -168,6 +168,23 @@ class PipelineTests(unittest.TestCase):
             self.store.dashboard("tcp' OR 1=1 --")["summary"]["total_events"], 0
         )
         self.assertGreater(self.store.dashboard("tcp")["summary"]["total_events"], 0)
+
+    def test_live_cache_refreshes_only_on_change(self):
+        live = Live(self.store)
+        live.tick()
+        first = live.live()
+        self.assertEqual(first["silver"], 0)
+        self.store.ingest(list(generate(30)), Detector())
+        live.tick()
+        second = live.live()
+        self.assertEqual(second["silver"], 30)
+        self.assertEqual(second["version"], first["version"] + 1)
+        live.tick()
+        self.assertEqual(live.live()["version"], second["version"])
+        data = live.dashboard()
+        self.assertEqual(data["summary"]["total_events"], 30)
+        self.assertLessEqual(len(data["analytics"]["sample"]), 600)
+        self.assertEqual(len(live.live()["history"]), 3)
 
     def test_http_endpoints_and_static_whitelist(self):
         self.store.ingest(list(generate(20)), Detector())

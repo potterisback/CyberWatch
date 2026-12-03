@@ -12,6 +12,8 @@ from .storage import (
     INGEST_BUCKETS,
     OUTCOMES,
     RECORD_COLUMNS,
+    SAMPLE_COLUMNS,
+    SAMPLE_LIMIT,
     SCORE_BINS,
 )
 
@@ -44,6 +46,40 @@ class TrinoStore:
                 raise RuntimeError("Unexpected Trino pagination host")
             request = Request(page["nextUri"], headers={"X-Trino-User": "cyberwatch"})
         raise TimeoutError("Trino query exceeded pagination limit")
+
+    def pulse(self):
+        """Cheap change detector (two small queries), polled every second."""
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            counts = pool.submit(
+                self.query,
+                "SELECT (SELECT count(*) FROM lake.silver.events) silver, "
+                "(SELECT to_iso8601(max(ingested_at)) FROM lake.silver.events) last_ingested, "
+                "(SELECT count(*) FROM lake.bronze.events) bronze, "
+                "(SELECT count(*) FROM lake.quarantine.events) rejected",
+            )
+            # Spark logs its Kafka position per micro-batch (jobs/spark_job.py).
+            progress = pool.submit(
+                self.query,
+                "SELECT kafka_offsets FROM lake.gold.stream_progress ORDER BY batch_id DESC LIMIT 5",
+            )
+            result = counts.result()[0]
+            try:
+                batches = progress.result()
+            except RuntimeError:  # Table appears after the first micro-batch.
+                batches = []
+        positions = {}
+        for row in batches:
+            for part, offset in json.loads(row["kafka_offsets"] or "{}").items():
+                positions[part] = max(positions.get(part, -1), int(offset))
+        if not positions:  # Older stream job: fall back to offsets stored in bronze.
+            positions = {
+                str(r["p"]): r["o"]
+                for r in self.query(
+                    "SELECT kafka_partition p, max(kafka_offset) o FROM lake.bronze.events GROUP BY 1"
+                )
+            }
+        result["positions"] = positions
+        return result
 
     def dashboard(self, proto=None, limit=100):
         # Validate the one selectable dimension before inserting it in static SQL.
@@ -92,6 +128,9 @@ class TrinoStore:
             ingest=f"SELECT to_iso8601(ingested_at) t, count(*) events, sum(predicted_label) alerts, "
             f"{OUTCOMES} {silver} GROUP BY ingested_at ORDER BY ingested_at DESC LIMIT {INGEST_BUCKETS}",
             recent=f"SELECT {records} {silver} ORDER BY ingested_at DESC, event_time DESC LIMIT {limit}",
+            sample=f"SELECT {SAMPLE_COLUMNS} {silver} "
+            + ("AND" if where else "WHERE")
+            + f" ingested_at = (SELECT max(ingested_at) FROM lake.silver.events) LIMIT {SAMPLE_LIMIT}",
         )
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures = {name: pool.submit(self.query, sql) for name, sql in queries.items()}
@@ -114,6 +153,7 @@ class TrinoStore:
                 states=result["states"],
                 ingest=result["ingest"][::-1],
                 recent=result["recent"],
+                sample=result["sample"],
                 score_bins=SCORE_BINS,
                 ingest_granularity="micro-batch",
             ),

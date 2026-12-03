@@ -118,6 +118,9 @@ services:
       - var/checkpoints/kafka
       - --report
       - reports/stream_latest.json
+      # Short trigger: Spark starts the next micro-batch as soon as data is waiting.
+      - --trigger
+      - 2 seconds
 
   trino:
     image: trinodb/trino:475

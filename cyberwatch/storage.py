@@ -25,6 +25,9 @@ CATEGORY_COLUMNS = (
     "SUM(predicted_label) AS flagged, AVG(score) AS mean_score, "
     "MIN(score) AS min_score, MAX(score) AS max_score"
 )
+# Records of the latest commit(s), for the live traffic raster.
+SAMPLE_COLUMNS = "score,predicted_label,label,proto,sbytes,dbytes,attack_cat"
+SAMPLE_LIMIT = 600
 RECORD_COLUMNS = (
     "event_id,event_time,ingested_at,proto,service,source,src_ip,dst_ip,score,"
     "predicted_label,engine,reason,label,attack_cat"
@@ -115,6 +118,19 @@ class Store:
                 stats["inserted"] += 1
                 stats["alerts"] += prediction["predicted_label"]
         return stats
+
+    def pulse(self):
+        """Cheap change detector, polled every second by the live cache."""
+        with self.connect() as db:
+            silver, last = db.execute(
+                "SELECT COUNT(*), MAX(ingested_at) FROM silver"
+            ).fetchone()
+            bronze = db.execute("SELECT COUNT(*) FROM bronze").fetchone()[0]
+            rejected = db.execute("SELECT COUNT(*) FROM quarantine").fetchone()[0]
+        return dict(
+            silver=silver, bronze=bronze, rejected=rejected, last_ingested=last,
+            positions=None,
+        )
 
     def dashboard(self, proto=None, limit=100):
         started = perf_counter()
@@ -207,6 +223,11 @@ class Store:
                     + where
                     + " ORDER BY ingested_at DESC, event_time DESC LIMIT ?",
                     args + [limit],
+                ),
+                sample=rows(
+                    f"SELECT {SAMPLE_COLUMNS} FROM silver"
+                    + where
+                    + f" ORDER BY ingested_at DESC LIMIT {SAMPLE_LIMIT}"
                 ),
                 score_bins=SCORE_BINS,
                 ingest_granularity="second",

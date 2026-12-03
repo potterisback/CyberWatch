@@ -63,6 +63,9 @@ spec:
             - /state/checkpoints/kafka
             - --report
             - /state/reports/stream_latest.json
+            # Short trigger: Spark starts the next micro-batch as soon as data is waiting.
+            - --trigger
+            - 2 seconds
           volumeMounts:
             - name: state
               mountPath: /state
