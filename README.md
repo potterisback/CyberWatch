@@ -132,6 +132,72 @@ dashboard report mixed data.
 
 Details: [Kubernetes deployment](docs/RUNBOOK.md#kubernetes-deployment).
 
+## Demo the SQL
+
+With the stack running and at least one micro-batch committed, open a Trino
+prompt. Docker Compose:
+
+```bash
+docker compose exec trino trino --server localhost:8080 --catalog lake
+```
+
+Kubernetes:
+
+```bash
+kubectl -n cyberwatch exec -it deploy/trino -- trino --server localhost:8080 --catalog lake
+```
+
+Paste these in order; they walk bronze → silver → gold → Iceberg metadata:
+
+```sql
+SHOW SCHEMAS;
+SHOW TABLES IN gold;
+
+SELECT (SELECT count(*) FROM lake.bronze.events) AS bronze,
+       (SELECT count(*) FROM lake.silver.events) AS silver,
+       (SELECT count(*) FROM lake.quarantine.events) AS rejected;
+
+SELECT reason, count(*) AS rejected
+FROM lake.quarantine.events GROUP BY reason;
+
+SELECT proto, events, alerts,
+       round(100.0 * alerts / NULLIF(events,0), 2) AS alert_percent
+FROM lake.gold.protocol_stats ORDER BY events DESC;
+
+SELECT minute, SUM(events) AS connections, SUM(alerts) AS suspicious
+FROM lake.gold.minute_stats GROUP BY minute ORDER BY minute;
+
+SELECT snapshot_id, committed_at, operation
+FROM lake.silver."events$snapshots" ORDER BY committed_at DESC LIMIT 5;
+
+SELECT count(*) AS files, SUM(record_count) AS rows
+FROM lake.silver."events$files";
+```
+
+What each block shows:
+
+- **Bronze** is raw; replaying the same CSV twice does not change **silver**,
+  because writes are `MERGE ... ON event_id`.
+- **Quarantine** holds rejected records with their reason; the 5% quality gate
+  blocks publication if too many arrive.
+- **Gold** marts are pre-aggregated, so the dashboard never scans raw events.
+- Each `$snapshots` row is one Spark micro-batch commit; query an older version
+  with `FOR VERSION AS OF <snapshot_id>`, and `$files` shows the Parquet layout
+  behind the table.
+- `label` and `attack_cat` stay in silver for evaluation only; the detector
+  never reads them.
+
+The same queries are in `sql/analytics.sql`, which the CLI can run from stdin:
+
+```bash
+docker compose exec -T trino trino --server localhost:8080 --catalog lake < sql/analytics.sql
+```
+
+Gold tables appear only after the first successful micro-batch (`silver_total`
+in `docker compose logs stream`). Iceberg metadata tables need quoting:
+`lake.silver."events$snapshots"`. The dashboard accepts no SQL; only these
+fixed client queries run arbitrary statements.
+
 ## Architecture
 
 ```mermaid
