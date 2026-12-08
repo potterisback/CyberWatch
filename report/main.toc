@@ -1,0 +1,52 @@
+\contentsline {section}{\numberline {1}Division of work}{2}{section.1}%
+\contentsline {subsection}{\numberline {1.1}Harry Lebon-Barré: framing and architecture}{2}{subsection.1.1}%
+\contentsline {subsection}{\numberline {1.2}Jeremy \textcolor {red}{[surname]}: data and machine learning}{2}{subsection.1.2}%
+\contentsline {subsection}{\numberline {1.3}Ronan Hansel: streaming and deployment}{2}{subsection.1.3}%
+\contentsline {subsection}{\numberline {1.4}Jacques Plichon: storage, reliability and serving}{2}{subsection.1.4}%
+\contentsline {section}{\numberline {2}Summary}{2}{section.2}%
+\contentsline {section}{\numberline {3}Problem definition}{3}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Selected problem}{3}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Why a big data approach}{3}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Scope and limitations}{4}{subsection.3.3}%
+\contentsline {section}{\numberline {4}Architecture}{5}{section.4}%
+\contentsline {subsection}{\numberline {4.1}System model: one streaming path}{5}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Component interaction}{6}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Architectural style: Kappa}{7}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Medallion layers}{8}{subsection.4.4}%
+\contentsline {subsection}{\numberline {4.5}Technology and versions}{9}{subsection.4.5}%
+\contentsline {section}{\numberline {5}Deployment environment}{9}{section.5}%
+\contentsline {section}{\numberline {6}Implementation details}{9}{section.6}%
+\contentsline {subsection}{\numberline {6.1}Source code and documentation}{9}{subsection.6.1}%
+\contentsline {subsection}{\numberline {6.2}Environment-specific configuration}{10}{subsection.6.2}%
+\contentsline {subsection}{\numberline {6.3}Deployment strategy}{11}{subsection.6.3}%
+\contentsline {section}{\numberline {7}Data}{11}{section.7}%
+\contentsline {subsection}{\numberline {7.1}UNSW-NB15}{11}{subsection.7.1}%
+\contentsline {subsection}{\numberline {7.2}Canonical event and replay}{12}{subsection.7.2}%
+\contentsline {subsection}{\numberline {7.3}Synthetic and test data}{12}{subsection.7.3}%
+\contentsline {section}{\numberline {8}Results by component}{12}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Replay into Kafka}{12}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Spark Structured Streaming into Iceberg}{13}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}Idempotent replay}{14}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Quality gate and quarantine}{14}{subsection.8.4}%
+\contentsline {subsection}{\numberline {8.5}Detection model}{15}{subsection.8.5}%
+\contentsline {subsection}{\numberline {8.6}Streaming inference parity}{16}{subsection.8.6}%
+\contentsline {subsection}{\numberline {8.7}Native Spark ML}{16}{subsection.8.7}%
+\contentsline {subsection}{\numberline {8.8}Trino SQL and Iceberg metadata}{17}{subsection.8.8}%
+\contentsline {subsection}{\numberline {8.9}Dashboard}{17}{subsection.8.9}%
+\contentsline {subsection}{\numberline {8.10}Fault-tolerance tests}{18}{subsection.8.10}%
+\contentsline {subsection}{\numberline {8.11}Local reference path}{19}{subsection.8.11}%
+\contentsline {section}{\numberline {9}Performance and resources}{20}{section.9}%
+\contentsline {section}{\numberline {10}Lessons learned}{20}{section.10}%
+\contentsline {subsection}{\numberline {10.1}Lesson 1: Data ingestion, a source that cannot be downloaded directly}{20}{subsection.10.1}%
+\contentsline {subsection}{\numberline {10.2}Lesson 2: Data processing with Spark, the session inside foreachBatch}{21}{subsection.10.2}%
+\contentsline {subsection}{\numberline {10.3}Lesson 3: Stream processing, stable identifiers and the checkpoint}{21}{subsection.10.3}%
+\contentsline {subsection}{\numberline {10.4}Lesson 4: Data storage, small files and full rebuilds}{22}{subsection.10.4}%
+\contentsline {subsection}{\numberline {10.5}Lesson 5: System integration, from Compose to Kubernetes}{22}{subsection.10.5}%
+\contentsline {subsection}{\numberline {10.6}Lesson 6: Performance optimization, Trino memory}{23}{subsection.10.6}%
+\contentsline {subsection}{\numberline {10.7}Lesson 7: Monitoring and debugging, status lines and offsets}{23}{subsection.10.7}%
+\contentsline {subsection}{\numberline {10.8}Lesson 8: Scaling, what was and was not verified}{24}{subsection.10.8}%
+\contentsline {subsection}{\numberline {10.9}Lesson 9: Data quality and testing}{24}{subsection.10.9}%
+\contentsline {subsection}{\numberline {10.10}Lesson 10: Security and governance}{25}{subsection.10.10}%
+\contentsline {subsection}{\numberline {10.11}Lesson 11: Fault tolerance}{25}{subsection.10.11}%
+\contentsline {section}{\numberline {11}Limitations and next steps}{26}{section.11}%
+\contentsline {section}{\numberline {12}Conclusion}{26}{section.12}%

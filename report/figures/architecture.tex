@@ -1,0 +1,44 @@
+% Figure 1: overall architecture and data flow.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  node distance=6mm and 7mm,
+  comp/.style={draw=#1!80!black, fill=#1!12, rounded corners=2pt, align=center,
+               minimum height=12mm, text width=22mm, inner sep=3pt},
+  comp/.default=cwblue,
+  tbl/.style={draw=#1!80!black, fill=#1!18, rounded corners=1pt, align=center,
+              minimum height=6mm, text width=24mm, inner sep=2pt},
+  flow/.style={-{Stealth[length=2.2mm]}, thick, draw=black!75},
+  side/.style={-{Stealth[length=2mm]}, draw=black!55, dashed},
+  zone/.style={draw=black!35, rounded corners=4pt, inner sep=4mm},
+  lbl/.style={font=\sffamily\scriptsize\bfseries, text=black!60}
+]
+% Ingestion
+\node[comp=cwgrey] (csv) {UNSW-NB15\\test split\\\scriptsize 82,332 flows};
+\node[comp=cworange, right=of csv] (prod) {Replay producer\\\scriptsize Kubernetes Job\\300 flows/s};
+\node[comp=cworange, right=of prod] (kafka) {Kafka 3.9.1\\\scriptsize topic cyberwatch.flows\\3 partitions};
+\node[comp=cwgreen, right=of kafka, text width=27mm] (spark) {Spark Structured\\Streaming 3.5.7\\\scriptsize validate, score, MERGE};
+% Model and checkpoint
+\node[comp=cwgrey, above=5mm of spark, minimum height=8mm] (model) {\scriptsize forest.json (64 trees)};
+\node[comp=cwgrey, below=5mm of spark, minimum height=8mm] (ckpt) {\scriptsize checkpoint (PVC)};
+% Lakehouse tables
+\node[tbl=cwbronze, below=24mm of kafka, xshift=-14mm] (bronze) {bronze.events};
+\node[tbl=cwred, below=2mm of bronze] (quar) {quarantine.events};
+\node[tbl=cwgrey, below=2mm of quar] (silver) {silver.events};
+\node[tbl=cwyellow, below=2mm of silver] (gold) {gold.* (4 marts)};
+\node[zone, fit=(bronze)(gold), label={[lbl]above:Iceberg v2 tables on RustFS (S3)}] (lake) {};
+\node[comp=cwpurple, left=12mm of lake, text width=24mm] (cat) {Iceberg REST\\catalog 1.9.2\\\scriptsize JDBC store (SQLite)};
+\node[comp=cwblue, right=12mm of lake] (trino) {Trino 475\\\scriptsize SQL over Iceberg};
+\node[comp=cwblue, right=of trino] (dash) {Dashboard\\\scriptsize read-only API\\port 8000};
+% Flows
+\draw[flow] (csv) -- (prod);
+\draw[flow] (prod) -- node[above, font=\sffamily\scriptsize]{acks=all} (kafka);
+\draw[flow] (kafka) -- node[above, font=\sffamily\scriptsize]{offsets} (spark);
+\draw[side] (model) -- (spark);
+\draw[side, <->] (spark) -- (ckpt);
+\draw[flow] (spark.south) |- ++(0,-14mm) -| (lake.north east);
+\draw[side, <->] (cat) -- (lake);
+\draw[flow] (lake) -- (trino);
+\draw[flow] (trino) -- (dash);
+\draw[side] (cat.north) |- ++(0,6mm) -| node[pos=0.25, above, font=\sffamily\scriptsize]{shared catalog for Spark and Trino} (spark.south west);
+\draw[side] (dash.north) |- node[pos=0.8, right, font=\sffamily\scriptsize, align=left]{end offsets\\(consumer lag)} (kafka.east |- dash.north) ;
+\end{tikzpicture}

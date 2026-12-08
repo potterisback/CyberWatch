@@ -147,6 +147,11 @@ Kubernetes:
 kubectl -n cyberwatch exec -it deploy/trino -- trino --server localhost:8080 --catalog lake
 ```
 
+Use the command for the stack you actually started. `docker compose ps` lists
+Compose services; `kubectl -n cyberwatch get pods` lists Kubernetes pods. If
+only Kubernetes is running, the Compose command reports
+`service trino is not running`.
+
 Paste these in order; they walk bronze → silver → gold → Iceberg metadata:
 
 ```sql

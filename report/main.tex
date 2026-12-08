@@ -1,0 +1,1033 @@
+\documentclass[11pt,a4paper]{article}
+
+% Layout and fonts matched to the HUST SOICT capstone report format.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,left=2.4cm,right=2.4cm,top=2.7cm,bottom=2.6cm,headheight=14pt]{geometry}
+\usepackage{parskip}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[labelfont=bf,labelsep=period,font=normalsize]{caption}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,shapes.geometric,calc}
+\usepackage{pgfplots}
+\usepgfplotslibrary{groupplots}
+\pgfplotsset{compat=1.18}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue]{hyperref}
+
+% Okabe-Ito colour-blind-safe palette.
+\definecolor{cwblue}{HTML}{0072B2}
+\definecolor{cworange}{HTML}{E69F00}
+\definecolor{cwgreen}{HTML}{009E73}
+\definecolor{cwred}{HTML}{D55E00}
+\definecolor{cwsky}{HTML}{56B4E9}
+\definecolor{cwpurple}{HTML}{CC79A7}
+\definecolor{cwyellow}{HTML}{F0E442}
+\definecolor{cwbronze}{HTML}{A6761D}
+\definecolor{cwgrey}{HTML}{6E6E6E}
+
+\captionsetup[figure]{name=Figure}
+\setlist[itemize]{leftmargin=1.2em,itemsep=2pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=1.6em,itemsep=2pt,topsep=4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{HUST -- SOICT}
+\fancyhead[R]{Capstone Project Report}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Bold first column, plain header for the other columns, as in the reference tables.
+\newcolumntype{B}[1]{>{\bfseries\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{R}{>{\raggedleft\arraybackslash}X}
+
+% Lesson parts: italic run-in headings on their own line.
+\newcommand{\lessonpart}[1]{\par\medskip\textit{#1}\par}
+
+% Items still to be supplied by the team.
+\newcommand{\fillin}[1]{\textcolor{red}{[#1]}}
+\newcommand{\imageslot}[2]{%
+  \fcolorbox{red!70!black}{red!3}{\parbox[c][#1][c]{0.92\textwidth}{\centering\sffamily\small
+  \textcolor{red!70!black}{\textbf{IMAGE TO SUPPLY}}\\[2mm]#2}}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- Cover
+\begin{titlepage}
+\centering
+\includegraphics[width=0.48\textwidth]{figures/soict_logo.png}\par
+\vspace{1.0cm}
+{\bfseries HANOI UNIVERSITY OF SCIENCE AND TECHNOLOGY\par}
+{SCHOOL OF INFORMATION AND COMMUNICATION TECHNOLOGY\par}
+\vspace{1.6cm}
+{Capstone Project Report:\par}
+\vspace{0.8cm}
+\rule{\textwidth}{0.8pt}\par\vspace{0.35cm}
+{\Large\bfseries CyberWatch: real-time network intrusion detection on a Kafka, Spark and Iceberg lakehouse\par}
+\vspace{0.25cm}\rule{\textwidth}{0.8pt}\par
+\vspace{0.8cm}
+{\small End-to-end streaming pipeline on Kubernetes with a replay of UNSW-NB15:\\
+Kafka, Spark Structured Streaming, Iceberg, RustFS, Trino and a live security dashboard.\par}
+\vspace{1.1cm}
+{\bfseries Supervised by:\par}
+\fillin{Supervisor title and name}\par
+\vspace{0.9cm}
+{\bfseries Group members:\par}
+\vspace{0.2cm}
+Harry Lebon-Barré - \fillin{student ID}\par\vspace{0.25cm}
+Ronan Hansel - \fillin{student ID}\par\vspace{0.25cm}
+Jeremy \fillin{surname} - \fillin{student ID}\par\vspace{0.25cm}
+Jacques Plichon - \fillin{student ID}\par
+\vspace{0.9cm}
+{\small Source code: \url{https://github.com/potterisback/CyberWatch}\par}
+\vfill
+{\bfseries Hanoi\par}
+{\textcolor{blue}{2026}\par}
+\end{titlepage}
+
+\setcounter{page}{1}
+\tableofcontents
+\clearpage
+
+% ---------------------------------------------------------------- 1
+\section{Division of work}
+
+\subsection{Harry Lebon-Barré: framing and architecture}
+\begin{itemize}
+\item \textbf{Problem and architecture.} The security-operations scenario, the requirements of speed, completeness and evidence, the Kappa design and the architecture diagrams (Section~\ref{sec:architecture}).
+\item \textbf{Technology choices.} The comparison with HDFS, NoSQL stores and Flink, and the mapping of each component to the course lectures (Section~\ref{sec:kappa}).
+\item \textbf{Report and roadmap.} The limitations and next steps (Section~\ref{sec:limits}).
+\end{itemize}
+
+\subsection{Jeremy \fillin{surname}: data and machine learning}
+\begin{itemize}
+\item \textbf{Dataset and replay contract.} The UNSW-NB15 download pinned by commit and SHA-256, the split mapping and the canonical event (Section~\ref{sec:data}).
+\item \textbf{Model.} The random forest, the removal of training rows duplicated in the test split, the portable JSON export and the native Spark ML pipeline (Sections~\ref{sec:model} and~\ref{sec:sparkml}).
+\item \textbf{Evaluation.} The metrics, the detection rate per attack family and the analysis of false alarms.
+\end{itemize}
+
+\subsection{Ronan Hansel: streaming and deployment}
+\begin{itemize}
+\item \textbf{Producer and Kafka.} The replay producer with acknowledged delivery and the three-partition topic (Section~\ref{sec:replay}).
+\item \textbf{Spark Structured Streaming.} The micro-batch job, its trigger and batch size, and the checkpoint (Sections~\ref{sec:stream} and~\ref{sec:idem}).
+\item \textbf{Docker Compose and Kubernetes.} The application image, the Kustomize manifests, persistent volumes, the replay and smoke Jobs, resource limits and the live demo (Sections~\ref{sec:env} and~\ref{sec:impl}).
+\end{itemize}
+
+\subsection{Jacques Plichon: storage, reliability and serving}
+\begin{itemize}
+\item \textbf{Iceberg and storage.} The four namespaces, the REST catalog and the RustFS warehouse (Section~\ref{sec:medallion}).
+\item \textbf{Reliability.} The keyed MERGE, the quarantine and the fail-closed quality gate (Sections~\ref{sec:gate} and~\ref{sec:fault}).
+\item \textbf{Serving.} The Trino queries, the Iceberg metadata tables and the dashboard (Sections~\ref{sec:trino} and~\ref{sec:dashboard}).
+\end{itemize}
+
+% ---------------------------------------------------------------- 2
+\section{Summary}
+
+CyberWatch is a streaming pipeline for network intrusion detection. A producer replays completed network-flow records from the public UNSW-NB15 dataset into Kafka. Spark Structured Streaming reads them in micro-batches, validates them, scores them with a random forest and writes them to Iceberg tables on S3-compatible storage (RustFS), following the Medallion model (bronze, silver, gold, plus a quarantine for invalid records). Trino queries the same tables through a shared Iceberg REST catalog, and a read-only dashboard shows the pipeline state and the detection results. The stack runs on Docker Compose and on Kubernetes. Key results:
+
+\begin{itemize}
+\item Replay: the 82,332 flows of the test split were sent to Kafka at 300 flows per second and all 82,332 were acknowledged, in 274.5 seconds.
+\item Streaming on Kubernetes: 58 micro-batches loaded 82,332 rows into bronze and 82,332 into silver, with 0 rows quarantined. The median batch took 3.8 seconds.
+\item Idempotent replay: on Docker Compose the same split was replayed three times (246,996 Kafka messages) and silver still held 82,332 rows.
+\item Detection on the held-out split: precision 0.874, recall 0.945, F1 0.908 and ROC AUC 0.979. The predictions stored by the stream reproduce the offline confusion matrix exactly.
+\item Weak points: Fuzzers attacks are detected at 64.0\%, and 6,186 normal flows (16.7\% of them) raise a false alarm.
+\item Tests: 12 unit tests, Spark and Iceberg integration tests (duplicate replay, checkpoint restart, fail-closed quality gate) and a Kafka integration test in which 60 events delivered twice gave 60 silver rows.
+\end{itemize}
+
+% ---------------------------------------------------------------- 3
+\section{Problem definition}
+
+\subsection{Selected problem}
+
+A security operations centre (SOC) collects records of network connections from sensors such as Zeek or NetFlow exporters and looks for attacks among them. If the records are only reviewed in a daily batch, a scan that starts at 02:14 is found the next morning. The project builds a scaled-down version of the SOC data platform: an ingestion bus, a detection engine, an audit trail on object storage, SQL access for analysts and a console. It has three requirements. Alerts must arrive within seconds (speed). A crash or a replay must not lose an event or count it twice (completeness). The raw record and its origin must be kept for later investigation (evidence). The classifier is a small part of the work; most of it is the pipeline that delivers, stores and serves the records reliably.
+
+\subsection{Why a big data approach}
+
+The workload has the properties that motivate a big data design, although the volume tested here is small.
+
+\begin{itemize}
+\item \textbf{Volume and growth.} The full UNSW-NB15 collection holds 2,540,044 flow records captured over two sessions in one laboratory. A real network produces flow records continuously, and the history must be kept for investigations.
+\item \textbf{Velocity.} Records arrive as a stream and must be scored as they arrive. The replay runs at 300 flows per second, and bursts (for example during a denial-of-service attack) must be buffered without loss, which calls for a durable log (Kafka) and a streaming engine (Spark Structured Streaming).
+\item \textbf{Variety and quality.} Sensors send records with missing or malformed fields. Invalid records must be kept apart with their reason rather than dropped, and a batch with too many of them must not reach the analytical tables.
+\item \textbf{Reuse by several tools.} Spark writes the tables and Trino and the dashboard read them. An open table format on object storage lets both engines share one copy of the data.
+\end{itemize}
+
+A single PostgreSQL server could hold 82,332 rows, so the project does not claim that the tested volume needs a distributed system. The design separates storage from compute, partitions the input and keeps every write idempotent, so that it can grow by adding brokers, partitions and workers. The measurements in this report describe its behaviour at the scale actually tested.
+
+\subsection{Scope and limitations}
+
+\textbf{In scope}
+\begin{itemize}
+\item Replay a public dataset as a stream of keyed events into a three-partition Kafka topic.
+\item Validate, score and store the events in Iceberg tables (bronze, quarantine, silver, gold) with retry-safe writes.
+\item Serve the tables through Trino and a read-only dashboard that compares the predictions with the ground truth.
+\item Run the same image on Docker Compose and on a Kubernetes cluster with persistent volumes.
+\item Evaluate the detector on the held-out split and test the pipeline for duplicates, restarts and bad input.
+\end{itemize}
+
+\textbf{Out of scope}
+\begin{itemize}
+\item Capturing live packets, blocking connections or any intrusion prevention. The system reads completed flow records only.
+\item Production operation, high availability and hardened security. The cluster has one node, one Kafka broker and Spark in local mode.
+\end{itemize}
+
+% ---------------------------------------------------------------- 4
+\section{Architecture}\label{sec:architecture}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/architecture.tex}}
+\caption{Overall architecture and data flow, from the replayed dataset to the dashboard}
+\label{fig:arch}
+\end{figure}
+
+A single streaming path feeds the lakehouse. The replay producer reads the test split, turns each row into a JSON event with a stable identifier and sends it to the Kafka topic \texttt{cyberwatch.flows}, keyed by that identifier. The Spark job reads new offsets every trigger and processes each micro-batch with one function: it stores the raw payload in bronze, validates every field, moves invalid records to quarantine, scores the valid ones with the exported random forest and merges them into silver. If the batch passes the quality gate, the gold marts are rebuilt from silver. All tables are registered in one Iceberg REST catalog and stored as Parquet files in the RustFS bucket \texttt{warehouse}. Trino reads them through the same catalog, and the dashboard sends it a fixed set of queries. The dashboard also reads the end offsets of the topic, so it can show how far Spark is behind the producer.
+
+\subsection{System model: one streaming path}
+
+The same transformation function serves the stream and the batch jobs. A batch backfill (\texttt{jobs/spark\_job.py batch}) reads prepared JSONL files and calls the function the stream calls, so historical loads and live loads cannot diverge. On Kubernetes each component runs in its own pod in the namespace \texttt{cyberwatch}. Kafka and RustFS run as StatefulSets with persistent volumes, the catalog, Trino, the Spark stream and the dashboard as Deployments, and one-off tasks (creating the topic and the bucket, replaying data, the smoke test) as Jobs. The Spark checkpoint has its own persistent volume, so a new stream pod resumes from the last committed offsets.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\textwidth}{!}{\input{figures/kubernetes.tex}}
+\caption{Kubernetes deployment model: workloads, persistent volumes, Jobs and port-forwards}
+\label{fig:k8s}
+\end{figure}
+
+\subsection{Component interaction}
+
+The sequence diagram below shows the calls made for one micro-batch and for one dashboard refresh. Solid arrows are calls, dashed arrows are replies, and a looping arrow is work done inside one component.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/sequence.tex}}
+\caption{Sequence of one micro-batch, from the producer to the Iceberg commit, and of one dashboard refresh}
+\label{fig:seq}
+\end{figure}
+
+The producer waits for acknowledgements from all in-sync replicas (\texttt{acks=all}) every 500 messages, so a failed send raises an error instead of losing the record. Spark reads at most 5,000 new offsets per trigger, starting from the earliest offset on the first run. Each table write is a separate Iceberg commit, and the checkpoint is written only after the batch function returns. The dashboard polls the record counters and the Kafka end offsets every second and reloads the full analysis only when a new commit appears.
+
+\subsection{Architectural style: Kappa}\label{sec:kappa}
+
+The system follows the Kappa architecture: one streaming path, with history handled by replaying the log.
+
+\begin{itemize}
+\item \textbf{Log:} Kafka keeps the events on disk, so any consumer can re-read from an earlier offset to recover, reprocess or absorb a burst.
+\item \textbf{Stream processing:} Spark Structured Streaming writes every micro-batch to the four Iceberg namespaces with keyed MERGE statements, so a re-read does not create duplicates.
+\item \textbf{Serving:} Trino reads the Iceberg tables in place, and the dashboard reads Trino and the Kafka offsets.
+\end{itemize}
+
+Lambda keeps a batch layer and a speed layer that compute the same view with two code bases. Here Kafka can replay the dataset and the batch backfill reuses the streaming function, so a second layer would only add code to keep in step.
+
+\textbf{Object storage instead of HDFS.} RustFS provides an S3-compatible object store in place of HDFS. Spark writes to it through Iceberg's S3 file I/O and Trino reads it with its native S3 client. Storage and compute are separate, and Iceberg adds atomic commits, snapshots and time travel on top of the Parquet files. The trade-off is that RustFS runs as a single instance on one volume, with no block replication.
+
+\textbf{Lakehouse instead of a NoSQL store.} A key-value store such as DynamoDB serves lookups of single items by key. Analysts scan and aggregate many rows (alerts per minute, per protocol, per attack family), which is the workload of Iceberg tables queried by Trino.
+
+\textbf{Spark instead of Flink.} Flink offers lower latency per event, but alerts within seconds are enough here, and Spark covers batch, streaming and machine learning in one engine. Flink would add a second engine to deploy and monitor.
+
+\subsection{Medallion layers}\label{sec:medallion}
+
+Data is organised in four namespaces. Bronze holds each payload as received with its Kafka topic, partition and offset, which gives a chain of custody back to the log. Quarantine holds records that fail validation, with the reason. Silver holds validated and typed events with the model score and decision, partitioned by event day. Gold holds marts rebuilt from silver: per-minute traffic, per-protocol statistics, the alerts, and the progress of the stream.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.92\textwidth}{!}{\input{figures/medallion.tex}}
+\caption{Medallion layers with the row counts after the Kubernetes run of 7 December 2026}
+\label{fig:medallion}
+\end{figure}
+
+\subsection{Technology and versions}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{3.6cm}>{\raggedright\arraybackslash}p{3.8cm}Y@{}}
+\toprule
+Component & Version & Role\\
+\midrule
+Kubernetes & v1.36.1 (Docker Desktop) & Single-node cluster, Kustomize manifests\\
+Docker Compose & v2 & Same stack on one machine, used for the triple replay\\
+Apache Kafka & 3.9.1 (KRaft, 1 broker) & Durable log, topic of 3 partitions\\
+Apache Spark & 3.5.7 & Structured Streaming and batch, \texttt{local[2]}\\
+Apache Iceberg & 1.9.2 & Table format v2, Spark runtime and REST catalog\\
+RustFS & 1.0.0 & S3-compatible object storage for the warehouse\\
+Trino & 475 & SQL over the Iceberg tables\\
+scikit-learn & 1.7.2 & Training of the serving random forest\\
+Spark ML & 3.5.7 & Native random forest pipeline (sample run)\\
+Python / Java & 3.11 (image) / 17 & Runtime of the application image\\
+kafka-python & 2.2.15 & Producer and offset reader\\
+Dashboard & Python standard library & HTTP server, HTML, CSS and JavaScript with no external chart library\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------- 5
+\section{Deployment environment}\label{sec:env}
+
+The Kubernetes cluster is the one built into Docker Desktop, on one laptop.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{3.4cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{2.0cm}Y@{}}
+\toprule
+Node & CPU & RAM & Role\\
+\midrule
+docker-desktop & 10 cores (host) & 32 GB host, 15.6 GiB given to Docker & Single control-plane node, arm64, kernel 7.0.14-linuxkit, runtime Docker 29.9.2. Runs all CyberWatch pods\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Each workload has a memory request and limit so that the scheduler places it predictably and one service cannot exhaust the node.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{2.6cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.6cm}Y@{}}
+\toprule
+Workload & Kind & Request & Limit & Volume\\
+\midrule
+kafka & StatefulSet & 250m, 1 GiB & 1.5 GiB & 5 GiB PVC\\
+object-store & StatefulSet & 100m, 256 MiB & 1 GiB & 10 GiB PVC\\
+catalog & Deployment, Recreate & 100m, 512 MiB & 1 GiB & 1 GiB PVC (SQLite)\\
+trino & Deployment & 500m, 3 GiB & 5 GiB & none\\
+stream & Deployment, Recreate & 1 CPU, 2 GiB & 3 GiB & 2 GiB PVC (checkpoint)\\
+dashboard & Deployment & 50m, 128 MiB & 512 MiB & none\\
+replay & Job & 200m, 256 MiB & 1 GiB & none\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% ---------------------------------------------------------------- 6
+\section{Implementation details}\label{sec:impl}
+
+\subsection{Source code and documentation}
+
+\url{https://github.com/potterisback/CyberWatch}.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{3.2cm}Y@{}}
+\toprule
+Directory & Content\\
+\midrule
+\texttt{cyberwatch/} & Python package: event schema and validation (\texttt{schema.py}), dataset download (\texttt{datasets.py}), producer, Spark pipeline, detector and forest export (\texttt{detection.py}, \texttt{ml.py}), Trino client, SQLite reference store, HTTP server and the dashboard in \texttt{web/}\\
+\texttt{jobs/} & \texttt{spark\_job.py}: the \texttt{stream}, \texttt{batch} and \texttt{train} entry points\\
+\texttt{k8s/} & Kustomize manifests for the namespace, Kafka, RustFS, the catalog, Trino, the stream and the dashboard; \texttt{k8s/jobs/} for the replay and smoke Jobs\\
+\texttt{docker/}, \texttt{docker-compose.yml} & Application image (Python 3.11, Java 17, Spark connectors fetched at build time) and the Compose stack\\
+\texttt{tests/} & Unit tests, Spark and Iceberg integration, Kafka integration\\
+\texttt{scripts/}, \texttt{sql/} & Smoke test, Trino query helper, reservoir sampling of the splits, demo queries\\
+\texttt{reports/}, \texttt{docs/} & Measured results as JSON, data provenance, runbook and validation log\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+All services that run project code use one image, \texttt{cyberwatch-app:1.0}. The Iceberg, AWS and Kafka connector jars are downloaded while the image is built, so the stream does not depend on Maven at start-up. With the kubeadm mode of Docker Desktop the cluster sees images built by the local Docker daemon, so no registry is needed.
+
+\textbf{Quality checks.} A GitHub Actions workflow checks the source layout, installs the package, runs the 12 unit tests on Python 3.10, 3.11 and 3.12, runs the offline demo and compiles the sources. A second job starts a real Spark JVM with the Iceberg runtime and runs the integration tests.
+
+\subsection{Environment-specific configuration}
+
+\textbf{Spark.} The stream runs Spark in \texttt{local[2]} mode inside its pod, with a 1,500 MB driver. It reads the topic from the earliest offset with \texttt{maxOffsetsPerTrigger} set to 5,000 and \texttt{failOnDataLoss} on, so expired offsets stop the job instead of being skipped. The trigger is 2 seconds on Kubernetes and 10 seconds by default on Compose. Shuffle partitions are 4.
+
+\textbf{Kafka.} One KRaft broker acts as broker and controller. It has two listeners: \texttt{kafka:29092} for pods and \texttt{localhost:9092} for a port-forward from the host. The log directory is a subdirectory of the volume, because the volume root contains \texttt{lost+found}.
+
+\textbf{Catalog.} The Iceberg REST catalog keeps its JDBC store in SQLite on a 1 GiB volume. SQLite has a single writer, so the Deployment has one replica and the \texttt{Recreate} strategy, which stops the old pod before the new one opens the file.
+
+\textbf{Differences between environments.} The Kubernetes manifests mirror the Compose services one to one.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{3.6cm}Y@{}}
+\toprule
+Compose service & Kubernetes object\\
+\midrule
+kafka, object-store & StatefulSet, Service and PersistentVolumeClaim\\
+kafka-init, create-bucket & Job\\
+catalog & Deployment (1 replica, Recreate) and PVC\\
+trino & Deployment, \texttt{lake.properties} from a ConfigMap and S3 keys from a Secret\\
+stream & Deployment, checkpoint on the \texttt{stream-state} PVC\\
+dashboard & Deployment and Service\\
+runner & Jobs in \texttt{k8s/jobs/}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Configuration comes from a ConfigMap (\texttt{app-env}: catalog URI, warehouse, S3 endpoint, Kafka bootstrap) and a Secret (\texttt{s3-credentials}), both generated by Kustomize with fixed names so that the Jobs can reference them. Init containers make the stream wait for the catalog and the topic, and the dashboard wait for Trino.
+
+\subsection{Deployment strategy}
+
+\begin{enumerate}
+\item Enable Kubernetes in Docker Desktop (kubeadm mode) with at least 16 GB of memory, and select the \texttt{docker-desktop} context.
+\item Build the image: \texttt{docker build -f docker/Dockerfile -t cyberwatch-app:1.0 .}
+\item Apply the manifests with \texttt{kubectl apply -k k8s} and wait until every Deployment is available. The Jobs create the topic (3 partitions) and the bucket.
+\item Start the replay with \texttt{kubectl create -f k8s/jobs/replay.yaml}. The Job downloads the checksum-pinned split and sends it at 300 flows per second.
+\item Open the dashboard and Trino with \texttt{kubectl port-forward}, and follow the stream with \texttt{kubectl logs -f deploy/stream}.
+\item After a code change, rebuild the image and run \texttt{kubectl rollout restart} on the stream and the dashboard.
+\item To start from empty tables, delete and re-apply the manifests. This deletes the volumes and all stored data, which is needed before a demo because a second replay of the same split adds no rows.
+\end{enumerate}
+
+% ---------------------------------------------------------------- 7
+\section{Data}\label{sec:data}
+
+The project uses one real dataset and one synthetic generator, and never mixes them silently.
+
+\subsection{UNSW-NB15}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{3.4cm}Y@{}}
+\toprule
+Property & Value\\
+\midrule
+Source & UNSW Canberra Cyber Range Lab (2015). The university link redirected to a sign-in page, so the download uses a public mirror pinned to commit \texttt{1610241} and checked with SHA-256\\
+Full collection & 2,540,044 records in four headerless CSV files with addresses and start times (supported by the reader, not used in the measured runs)\\
+Splits used & Training split 175,341 rows, test split 82,332 rows. The mirror names the two files the other way round; the downloader assigns the roles by size and records the mapping\\
+Test split content & 37,000 normal flows and 45,332 attacks (55.1\%) in 9 families: Generic 18,871, Exploits 11,132, Fuzzers 6,062, DoS 4,089, Reconnaissance 3,496, Analysis 677, Backdoor 583, Shellcode 378, Worms 44\\
+Protocols & TCP 43,095 flows (52.3\%), UDP 29,418 (35.7\%), and 9,819 (11.9\%) spread over more than 100 other protocol values\\
+Features & 21 numeric measurements (duration, packets, bytes, rate, TTLs, loads, means, connection counters) and 3 categorical fields (protocol, service, state)\\
+Missing in the splits & Source and destination addresses and the original timestamps\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Canonical event and replay}
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{3.4cm}Y@{}}
+\toprule
+Property & Value\\
+\midrule
+Identifier & \texttt{event\_id}, a hash of the source file name, the row position and the row content. The same row always gets the same identifier, which makes deduplication possible\\
+Time & Replay time: the start of the replay plus 100 ms per row, flagged \texttt{time\_is\_simulated=true}. Charts show a replay timeline, not the original chronology\\
+Addresses & Null. The pipeline does not invent IP addresses\\
+Labels & \texttt{label} and \texttt{attack\_cat} travel with the event for evaluation only. The detector never reads them, nor the identifier, file name or time\\
+Kafka message & Key \texttt{event\_id}, value the JSON event, topic \texttt{cyberwatch.flows}\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Synthetic and test data}
+
+A deterministic generator produces labelled synthetic records for the offline demo (2,500 records) and for the integration tests. Every synthetic event carries \texttt{is\_synthetic=true}, and none of them contributes to a reported detection result. The smoke Job adds 40 synthetic diagnostic records, so it is never run on the cluster used for the demo. Raw and prepared data are excluded from Git; only the provenance manifest and the measured reports are committed.
+
+% ---------------------------------------------------------------- 8
+\section{Results by component}
+
+The results below come from three runs. The Kubernetes run (7 December 2026) replayed the test split once into empty tables. The Docker Compose run (25 October 2026) replayed it three times into the same tables. The offline evaluation and the tests ran on 22 October 2026. Each figure names the run its data comes from.
+
+\subsection{Replay into Kafka}\label{sec:replay}
+
+The replay Job downloaded the split, checked its hash and sent every row to the topic.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{5.0cm}Y@{}}
+\toprule
+Metric & Result\\
+\midrule
+Flows sent and acknowledged & 82,332 of 82,332\\
+Send time & 274.5 s at the target rate of 300 flows/s\\
+Producer settings & \texttt{acks=all}, idempotent producer, 5 retries, wait on the acknowledgements every 500 messages\\
+Topic & \texttt{cyberwatch.flows}, 3 partitions, replication factor 1\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[H]
+\centering
+\imageslot{5.5cm}{Terminal capture of \texttt{kubectl -n cyberwatch get pods} with all pods Running\\and the last lines of the replay Job log (\texttt{sent=82332 rate=300/s})}
+\caption{Kubernetes pods of the namespace cyberwatch and the end of the replay Job}
+\end{figure}
+
+\subsection{Spark Structured Streaming into Iceberg}\label{sec:stream}
+
+With a 2-second trigger, Spark processed the topic in 58 micro-batches carrying data. Silver grew in step with the producer and reached 82,332 rows 282 seconds after the first batch, an average of 292 rows per second.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{5.0cm}Y@{}}
+\toprule
+Metric & Result\\
+\midrule
+Rows in bronze / silver / quarantine & 82,332 / 82,332 / 0\\
+Micro-batches with data & 58, from 358 to 2,499 records each (mean 1,420)\\
+Processing time per batch & median 3.83 s, 95th percentile 6.78 s, maximum 11.58 s\\
+Iceberg snapshots & 60 per table in bronze and silver (one per batch plus table creation)\\
+Silver files & 58 Parquet data files, 82,332 records, 5.6 MB\\
+Bronze files & 232 Parquet data files, 8.2 MB\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=17mm},
+  width=0.5\textwidth, height=5.4cm, grid=major, grid style={black!12},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.85, text opacity=1}]
+\nextgroupplot[xlabel={Time since first batch (s)}, ylabel={Rows in silver},
+  scaled y ticks=false, yticklabel style={/pgf/number format/fssep=\,},
+  ymin=0, ymax=90000, xmin=0, xmax=290, legend pos=north west,
+  yticklabel={\pgfmathprintnumber[fixed,1000 sep={,}]{\tick}}]
+\addplot[cwblue, thick, mark=*, mark size=0.9pt] table[x=t, y=silver] {data/k8s_batches.dat};
+\addlegendentry{silver after each batch}
+\addplot[cworange, dashed, thick, domain=0:282] {300*x};
+\addlegendentry{producer at 300 flows/s}
+\nextgroupplot[xlabel={Micro-batch id}, ylabel={Processing time (s)},
+  ymin=0, ymax=12.5, xmin=0, xmax=60, legend pos=north east]
+\addplot[ybar, bar width=1.6pt, fill=cwgreen, draw=cwgreen!70!black] table[x=batch, y=elapsed] {data/k8s_batches.dat};
+\addlegendentry{batch processing time}
+\addplot[cwred, dashed, thick, domain=0:60] {2};
+\addlegendentry{2 s trigger}
+\end{groupplot}
+\end{tikzpicture}
+\caption{Kubernetes run. Left: silver rows after each micro-batch follow the producer rate. Right: processing time of each batch, above the 2-second trigger, so Spark starts the next batch as soon as one ends}
+\label{fig:k8srun}
+\end{figure}
+
+Because most batches took longer than the 2-second trigger, Spark started each one as soon as the previous one ended, and the batch size adjusted to the records that had arrived in the meantime (about 1,400 on average). The stream kept up with the producer: the gap between the two curves in Figure~\ref{fig:k8srun} stays at a few batches throughout the run. The batch time is dominated by the fixed cost of the Iceberg commits and the full rebuild of the gold marts, not by the number of records.
+
+\subsection{Idempotent replay}\label{sec:idem}
+
+On Docker Compose the test split was replayed three times into the same topic and tables, with the default 10-second trigger. The Spark checkpoint records the end offset of each partition for every batch, which gives the progress shown in Figure~\ref{fig:compose}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\textwidth, height=5.6cm, grid=major, grid style={black!12},
+  xlabel={Micro-batch id}, ylabel={Rows},
+  xmin=0, xmax=88, ymin=0, ymax=265000, scaled y ticks=false,
+  yticklabel={\pgfmathprintnumber[fixed,1000 sep={,}]{\tick}},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend pos=north west, legend style={font=\scriptsize, draw=none}]
+\addplot[cworange, thick, mark=*, mark size=0.8pt] table[x=batch, y=kafka] {data/compose_offsets.dat};
+\addlegendentry{Kafka messages read (sum of 3 partition offsets)}
+\addplot[cwblue, only marks, mark=square*, mark size=2.5pt] coordinates {(85,82332)};
+\addlegendentry{rows in silver after batch 85}
+\addplot[cwblue, dashed, domain=0:88] {82332};
+\addlegendentry{82,332 rows in the test split}
+\node[font=\scriptsize, anchor=south east] at (axis cs:28,84000) {replay 1};
+\node[font=\scriptsize, anchor=south east] at (axis cs:57,166000) {replay 2};
+\node[font=\scriptsize, anchor=south east] at (axis cs:84,248000) {replay 3};
+\end{axis}
+\end{tikzpicture}
+\caption{Docker Compose run: three replays of the test split. Kafka delivered 246,996 messages to Spark, and silver kept one row per flow}
+\label{fig:compose}
+\end{figure}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{5.0cm}Y@{}}
+\toprule
+Metric & Result\\
+\midrule
+Replays & 3, ending at batches 28, 57 and 85\\
+Kafka messages processed & 246,996 = 3 $\times$ 82,332 (partitions 82,344, 82,119 and 82,533)\\
+Rows in silver after batch 85 & 82,332\\
+Records per 10-second batch & about 3,000 (300 flows/s $\times$ 10 s)\\
+Last batch & 2,060 records received, 0 rejected, 3.82 s\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The second and third replays carried the same event identifiers as the first, so the MERGE statements matched every incoming row and inserted nothing. The same property means that a micro-batch retried after a crash cannot inflate the tables. Bronze is also written with a MERGE on \texttt{event\_id}, so it holds one row per distinct payload, not one per Kafka message.
+
+\subsection{Quality gate and quarantine}\label{sec:gate}
+
+Every record goes through 29 checks: five required strings, a parsable event time, the synthetic flag, a label that is null, 0 or 1, and a finite, non-negative value for each of the 21 numeric fields. Records that fail go to quarantine with the reason. If more than 5\% of the records of a micro-batch fail, the batch raises an error after bronze and quarantine are written, and silver and gold are not published. The checkpoint is not advanced, so the batch is retried after the source is fixed or the threshold is changed on purpose. The real test split produced 0 quarantined rows in both runs. The gate was exercised by the integration test with invalid synthetic records, where it blocked publication as expected (Section~\ref{sec:fault}).
+
+\subsection{Detection model}\label{sec:model}
+
+The serving model is a scikit-learn random forest with 64 trees, a maximum depth of 14, a minimum of 3 samples per leaf, balanced class weights per bootstrap sample and seed 42. The 21 numeric features are transformed with $\log(1+x)$, and protocol, service and state are one-hot encoded with fixed vocabularies and an \texttt{other} value, which gives 37 model inputs. Before training, the 27,807 training rows (15.9\%) whose feature vector also appears in the test split were removed, leaving 147,534. The threshold is fixed at 0.5, and no hyperparameter or threshold was tuned on the test labels. Training and evaluation took 22.8 seconds. The trees are exported as JSON, so that the Spark stream and the dashboard score records without loading a pickle file.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{4.2cm}R@{\hspace{2cm}}B{4.2cm}R@{}}
+\toprule
+Metric & Value & Metric & Value\\
+\midrule
+Precision & 0.874 & Balanced accuracy & 0.889\\
+Recall & 0.945 & ROC AUC & 0.979\\
+F1 & 0.908 & Average precision & 0.985\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{center}
+\begin{tabularx}{0.7\textwidth}{@{}B{4.2cm}RR@{}}
+\toprule
+Actual / predicted & Normal & Attack\\
+\midrule
+Normal (37,000) & 30,814 & 6,186\\
+Attack (45,332) & 2,503 & 42,829\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=16mm},
+  width=0.47\textwidth, height=5.6cm, grid=major, grid style={black!12},
+  xmin=0, xmax=1, ymin=0, ymax=1.02,
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.85, text opacity=1}]
+\nextgroupplot[xlabel={False positive rate}, ylabel={True positive rate}, legend pos=south east]
+\addplot[cwblue, thick] table[x=fpr, y=tpr] {data/roc.dat};
+\addlegendentry{forest, AUC 0.979}
+\addplot[black!40, dashed, domain=0:1] {x};
+\addlegendentry{random}
+\addplot[cwred, only marks, mark=*, mark size=2.2pt] coordinates {(0.16719,0.94479)};
+\addlegendentry{threshold 0.5}
+\nextgroupplot[xlabel={Recall}, ylabel={Precision}, ymin=0.5, legend pos=south west]
+\addplot[cwblue, thick] table[x=recall, y=precision] {data/pr.dat};
+\addlegendentry{forest, AP 0.985}
+\addplot[black!40, dashed, domain=0:1] {0.5506};
+\addlegendentry{attack share 0.551}
+\addplot[cwred, only marks, mark=*, mark size=2.2pt] coordinates {(0.94479,0.87379)};
+\addlegendentry{threshold 0.5}
+\end{groupplot}
+\end{tikzpicture}
+\caption{ROC (left) and precision-recall (right) curves on the 82,332 test flows, computed from the scores stored in silver by the Kubernetes run. The red point is the fixed 0.5 threshold}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=30mm},
+  width=0.4\textwidth, height=6.0cm, xbar, bar width=6pt,
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  ytick=data, y tick label style={font=\scriptsize}, enlarge y limits=0.08,
+  xmajorgrids, grid style={black!12}]
+\nextgroupplot[xlabel={Attacks flagged (\%)}, xmin=50, xmax=104,
+  symbolic y coords={Fuzzers,Shellcode,Worms,Exploits,Analysis,DoS,Reconnaissance,Backdoor,Generic},
+  nodes near coords, nodes near coords style={font=\tiny},
+  point meta=explicit symbolic]
+\addplot[fill=cwblue, draw=cwblue!70!black] table[x=rate, y=cat, meta=rate] {data/category.dat};
+\nextgroupplot[xlabel={Importance (\%)}, xmin=0, xmax=22,
+  symbolic y coords={ackdat,state{=}INT,dur,ct\_srv\_src,dmean,dbytes,dttl,dload,ct\_state\_ttl,sttl},
+  nodes near coords, nodes near coords style={font=\tiny}, point meta=explicit symbolic]
+\addplot[fill=cworange, draw=cworange!70!black] table[x=importance, y=feature, meta=importance] {data/importance.dat};
+\end{groupplot}
+\end{tikzpicture}
+\caption{Left: share of each attack family flagged at the 0.5 threshold. Right: the ten most important features of the forest (impurity decrease)}
+\label{fig:cat}
+\end{figure}
+
+Recall is higher than precision because the forest flags 16.7\% of normal flows. Most missed attacks are Fuzzers: 2,182 of the 6,062 Fuzzers flows pass undetected, which is 87.2\% of all 2,503 misses. Fuzzers send malformed but otherwise ordinary traffic, so their flow statistics overlap with normal traffic. Two time-to-live features, \texttt{sttl} and \texttt{ct\_state\_ttl}, carry 31.2\% of the importance. TTL values depend on the hosts and routers of the capture laboratory, so part of the accuracy may come from the capture setup and may not carry over to another network.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.86\textwidth, height=5.2cm, ybar, bar width=5pt,
+  xlabel={Predicted attack probability (bins of 0.05)}, ylabel={Share of class (\%)},
+  xmin=-0.03, xmax=1.03, ymin=0, ymax=60, grid=major, grid style={black!12},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend pos=north east, legend style={font=\scriptsize, draw=none}]
+\addplot[fill=cwsky, draw=cwblue] table[x expr=\thisrow{lo}+0.0125, y=normal] {data/score_hist.dat};
+\addlegendentry{normal flows (37,000)}
+\addplot[fill=cwred!70, draw=cwred] table[x expr=\thisrow{lo}+0.0375, y=attack] {data/score_hist.dat};
+\addlegendentry{attacks (45,332)}
+\draw[black, dashed, thick] (axis cs:0.5,0) -- (axis cs:0.5,60);
+\node[font=\scriptsize, anchor=west] at (axis cs:0.51,52) {threshold 0.5};
+\end{axis}
+\end{tikzpicture}
+\caption{Distribution of the score by true class in the streamed silver table. Normal flows above 0.5 are the 6,186 false alarms}
+\label{fig:hist}
+\end{figure}
+
+Half of the normal flows (53.1\%) score below 0.05, while the false alarms spread over the whole range above the threshold. Raising the threshold would remove some false alarms at the cost of recall. The threshold was kept at 0.5, chosen before the evaluation, so that the reported numbers are not tuned on the test labels; the dashboard has a slider to explore other values.
+
+\subsection{Streaming inference parity}
+
+The model must give the same decisions inside the stream as offline. Three checks show that it does.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{5.6cm}Y@{}}
+\toprule
+Check & Result\\
+\midrule
+JSON forest against scikit-learn & largest probability difference $1.2\times10^{-15}$ on 200 test records\\
+Silver confusion matrix (Kubernetes run) & 30,814 / 6,186 / 2,503 / 42,829, identical to the offline evaluation\\
+ROC AUC and average precision from silver scores & 0.979343 and 0.985181, identical to the offline values\\
+Kafka integration test & score difference 0.0 between the stream and local inference\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Native Spark ML}\label{sec:sparkml}
+
+A separate pipeline trains a Spark ML random forest and saves it as a \texttt{PipelineModel} that the stream can load instead of the JSON forest. It was trained on reservoir samples (seed 42): 3,000 training rows, 2,820 after removing duplicates of test rows, and 1,500 test rows. A saved model was reloaded and scored 1,000 real test records into Iceberg in 10.9 seconds.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{4.2cm}R@{\hspace{2cm}}B{4.2cm}R@{}}
+\toprule
+Metric & Value & Metric & Value\\
+\midrule
+Precision & 0.771 & ROC AUC & 0.963\\
+Recall & 0.978 & Average precision & 0.972\\
+F1 & 0.862 & Test rows & 1,500\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The sample, the training size and the forest settings differ from the serving model, so the two sets of metrics are not comparable. The run shows that the full MLlib path (feature assembly, training, persistence, loading and scoring in Spark) works.
+
+\subsection{Trino SQL and Iceberg metadata}\label{sec:trino}
+
+Trino reads the tables through the catalog \texttt{lake}. The demo queries in \texttt{sql/analytics.sql} walk from bronze to gold and then to the Iceberg metadata tables. In the Kubernetes run the counts were 82,332 in bronze, 82,332 in silver and 0 in quarantine. The protocol mart shows that 78.9\% of UDP flows and 39.5\% of TCP flows were flagged, which reflects the composition of the test split. The table \texttt{silver."events\$snapshots"} lists one snapshot per micro-batch, and any of them can be queried with \texttt{FOR VERSION AS OF}. The table \texttt{silver."events\$files"} shows 58 Parquet files with 82,332 records.
+
+\begin{figure}[H]
+\centering
+\imageslot{6cm}{Terminal capture of the Trino CLI (\texttt{kubectl -n cyberwatch exec -it deploy/trino -- trino}) running\\the bronze/silver/quarantine count query and the \texttt{events\$snapshots} query}
+\caption{Trino: counts per layer and the snapshot history of the silver table}
+\end{figure}
+
+\subsection{Dashboard}\label{sec:dashboard}
+
+The dashboard is a Python HTTP server with static HTML, CSS and JavaScript and no external chart or font library. It sends only fixed queries to Trino; the protocol filter is checked against a character whitelist, and every response carries a strict content security policy. A background thread reads the counters and the Kafka end offsets every second, and the full analysis reloads when a new commit lands. A status bar shows the records processed out of 82,332, the throughput, the remaining time and the live precision and recall. The sections are: live stream, pipeline state, ingestion progress (one point per commit), detection outcomes against the ground truth with 95\% Wilson intervals, the score distribution with a threshold slider, attack categories, traffic profile, a classification log with the outcome of each recent flow (TP, FP, TN, FN), the saved model evaluation, and provenance.
+
+\begin{figure}[H]
+\centering
+\imageslot{7.5cm}{Screenshot of the dashboard during a replay (\url{http://localhost:8000}):\\status bar and sections 0 to 2 (live stream, pipeline state, ingestion progress)}
+\caption{Dashboard during the replay: live counters, pipeline state and ingestion progress}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\imageslot{7.5cm}{Screenshot of the dashboard after the replay:\\sections 3 to 5 (confusion matrix, score distribution with threshold slider, attack categories)}
+\caption{Dashboard after the replay: detection outcomes, score distribution and attack categories}
+\end{figure}
+
+The dashboard was checked in headless Chromium at 1440 by 1050 and 390 by 844 pixels: no JavaScript errors, no horizontal overflow on mobile, and working tabs, protocol filter, alert search and evaluation panel.
+
+\subsection{Fault-tolerance tests}\label{sec:fault}
+
+The integration tests use the real mechanisms: a Spark JVM, the Iceberg runtime, real table snapshots and, for Kafka, a real broker.
+
+\textbf{Duplicate replay in batch.} 120 synthetic events were processed twice by the batch path. Silver held 120 rows, and the alert count matched the rule-based detector.
+
+\textbf{Checkpoint restart.} A file-source Structured Streaming query read a file of 30 new events, stopped, and was started again with the same checkpoint. The second run read nothing, and silver held 150 rows (120 + 30).
+
+\textbf{Fail-closed quality gate.} A micro-batch with one invalid record (a negative rate) was processed with a threshold of 0\%. It raised an error, quarantine held the record, and silver stayed at 150 rows.
+
+\textbf{Kafka delivery twice.} With a Kafka 3.9.1 broker, 60 events were sent over the three partitions and acknowledged, then sent again. Silver held 60 unique rows.
+
+\textbf{Atomic rollback in the local reference.} A failed SQLite batch rolled back completely, leaving no partial rows.
+
+\textbf{Stream pod deletion on Kubernetes.} During a replay the stream pod was deleted with \texttt{kubectl -n cyberwatch delete pod -l app=stream}. The Deployment started a new pod, which read the checkpoint from the \texttt{stream-state} volume and resumed from the committed offsets. \fillin{Result to fill in: final bronze and silver counts (expected 82,332 each) and the restart time.}
+
+\begin{figure}[H]
+\centering
+\imageslot{5.5cm}{Terminal capture of the pod deletion: \texttt{kubectl delete pod -l app=stream}, the new pod starting,\\and the first status lines of the new pod continuing from the previous \texttt{silver\_total}}
+\caption{Recovery of the stream after its pod was deleted during a replay}
+\end{figure}
+
+Iceberg commits each table atomically, but a micro-batch writes several tables in separate commits. The guarantee is therefore per table: a retried batch completes the missing writes without duplicating the others, and the gold marts can briefly reflect different snapshots.
+
+\subsection{Local reference path}
+
+A standard-library implementation stores the same event contract in SQLite, with transactional ingestion, deduplication, quarantine and the same dashboard. It runs without Docker for offline review, and the dashboard labels it as the SQLite backend. A benchmark on 5,000 pre-decoded records compared one transaction with micro-batches.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}B{4.0cm}RRR@{}}
+\toprule
+Mode & Time (s) & Records/s & Alerts\\
+\midrule
+Single transaction & 0.209 & 23,946 & 0\\
+Micro-batches & 0.231 & 21,643 & 0\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Both modes gave the same alert count. These timings describe SQLite on one machine and say nothing about Spark throughput.
+
+% ---------------------------------------------------------------- 9
+\section{Performance and resources}
+
+The metrics server is not installed on the Docker Desktop cluster, so CPU and memory were not sampled per pod. The table gives the timings that were measured and the memory each workload is allowed.
+
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}B{4.0cm}>{\raggedright\arraybackslash}p{4.4cm}Y@{}}
+\toprule
+Phase & Measure & Note\\
+\midrule
+Replay (Kubernetes) & 82,332 flows in 274.5 s & Limited by the target rate of 300 flows/s\\
+Stream (Kubernetes) & 82,332 rows in silver 282 s after the first batch & 292 rows/s on average, 58 batches\\
+Batch processing & median 3.83 s, p95 6.78 s, max 11.58 s & 2 s trigger, 358 to 2,499 records per batch\\
+Stream (Compose) & about 3,000 records per 10 s batch & 85 batches over three replays\\
+Spark batch, 1,000 real records & 8.0 s & Scoring with the JSON forest, Iceberg writes included\\
+Model training & 22.8 s & 147,534 rows, 64 trees, includes evaluation and export\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\begin{itemize}
+\item The memory limits add up to 12 GiB for the six long-running pods (Section~\ref{sec:env}), within the 16 GB given to Docker. Trino has the largest share (5 GiB), after a 3 GiB limit led to out-of-memory kills (Lesson~6).
+\item The processing time of a batch hardly depends on its size: batches of 1,300 and 2,500 records both took about 4 to 5 seconds. Each batch makes six or more Iceberg commits and rebuilds three gold marts from all of silver, and this fixed cost dominates.
+\end{itemize}
+
+% ---------------------------------------------------------------- 10
+\section{Lessons learned}
+
+Each lesson follows the course template: the problem, what was tried, what finally worked with its numbers, and what to keep.
+
+\subsection{Lesson 1: Data ingestion, a source that cannot be downloaded directly}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} the pipeline needs the two UNSW-NB15 classification splits.
+\item \textit{Challenges:} the university link redirected to a sign-in page. The public mirror found instead names its 175,341-row file ``testing-set'' and its 82,332-row file ``training-set'', the reverse of the sizes published by UNSW.
+\item \textit{System impact:} taking the mirror's names at face value would train on the small split and test on the large one.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+\begin{itemize}
+\item Downloading from the official page: blocked by the sign-in.
+\item Using the mirror's file names: rejected after comparing the row counts with the published sizes.
+\end{itemize}
+
+\lessonpart{Final Solution}
+
+The downloader fetches Git LFS content from a pinned mirror commit, checks each file against a SHA-256 hash, aborts on a mismatch, assigns the roles by size, and writes a provenance manifest (URLs, original names, commit, hashes, row counts, time). Result: \texttt{train.csv} has 175,341 rows and \texttt{test.csv} 82,332, as published.
+
+\lessonpart{Key Takeaways}
+
+Record where the data came from and check it before use. The hashes pin the mirror's bytes; they do not prove that the files match the university's originals, and the report says so.
+
+\subsection{Lesson 2: Data processing with Spark, the session inside foreachBatch}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} each micro-batch registers temporary views and runs MERGE statements against them inside \texttt{foreachBatch}.
+\item \textit{Challenges:} the integration test of a replay found that the MERGE could read a stale view.
+\item \textit{System impact:} a replayed batch could merge the wrong rows.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+
+The first version registered the views in the session created when the job started. \texttt{foreachBatch} gives each batch its own session, so the SQL statement could read a view other than the one just registered.
+
+\lessonpart{Final Solution}
+
+The batch function takes the session from the micro-batch DataFrame (\texttt{raw.sparkSession}) and registers and queries every view in it. Result: the duplicate-replay test keeps 120 rows for 120 events, and the Kafka test keeps 60 for 60.
+
+\lessonpart{Key Takeaways}
+
+Test the real engine, not a mock. A unit test with a fake session would not have shown this fault. The same function serves batch and streaming, so the fix applies to both paths.
+
+\subsection{Lesson 3: Stream processing, stable identifiers and the checkpoint}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} events must be stored once even when Kafka delivers them twice or Spark retries a batch.
+\item \textit{Challenges:} Kafka with Spark gives at-least-once delivery to the sink, and a crash between the table writes and the checkpoint replays the batch.
+\item \textit{System impact:} without protection every retry or replay would add duplicate rows and inflate the alert counts.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+
+Plain appends were rejected because they duplicate rows on every retry. A random identifier per message would make every copy look new.
+
+\lessonpart{Final Solution}
+
+The identifier is a hash of the source file, row position and content, computed before the event reaches Kafka, and every table is written with \texttt{MERGE \dots\ ON event\_id WHEN NOT MATCHED THEN INSERT}. The checkpoint sits on a persistent volume. Result: three replays (246,996 messages) left 82,332 rows in silver.
+
+\lessonpart{Key Takeaways}
+
+Keep the checkpoint, the Kafka data and the catalog together as one set; deleting one while keeping another is not a supported recovery. The dedup also has a practical side effect: a second demo on the same tables shows no new rows, so the tables must be reset first. The guarantee is per table, not one transaction across the lakehouse.
+
+\subsection{Lesson 4: Data storage, small files and full rebuilds}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} every micro-batch commits to bronze, silver, quarantine and the gold marts.
+\item \textit{Challenges:} one replay of 82,332 rows produced 60 snapshots per table, 58 silver files of about 97 KB on average, and 232 bronze files of about 35 KB.
+\item \textit{System impact:} many small files slow down reads and planning, and the gold marts are recomputed from all of silver after each batch, which costs more as silver grows.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+
+A short trigger gives low latency but more, smaller commits. A longer trigger (10 s on Compose) gave fewer, larger batches of about 3,000 records.
+
+\lessonpart{Final Solution}
+
+Silver is partitioned by event day, and gold is rebuilt in full for clarity. At the tested scale the rebuild fits inside a batch time of a few seconds.
+
+\lessonpart{Key Takeaways}
+
+Storage layout, in short: Iceberg format v2, Parquet files, silver partitioned by day, metadata in a REST catalog, data in one RustFS bucket. There is no scheduled compaction or snapshot expiry yet, and no hot and cold tiering. At larger scale the next steps are incremental gold aggregates over event-time windows, compaction (\texttt{rewrite\_data\_files}) and snapshot expiry.
+
+\subsection{Lesson 5: System integration, from Compose to Kubernetes}
+
+\lessonpart{Problem Description}
+
+The Compose stack had to run on Kubernetes without changing the code. Two faults appeared and one risk had to be closed: Kafka would not start on a fresh volume, the smoke test stopped finding its records, and two catalog pods could open the same SQLite file during an update.
+
+\lessonpart{Approaches Tried}
+
+Each fault was traced to its cause: the volume root contains \texttt{lost+found}, which Kafka rejects as a log directory; a rolling update starts the new catalog pod before the old one stops; and the producer labels every replayed event with the split \texttt{replay}, so a match on the split name failed.
+
+\lessonpart{Final Solution}
+
+Kafka writes to a subdirectory of its volume; the catalog and the stream use the \texttt{Recreate} strategy with one replica; the smoke test matches its records by event identifier. Init containers make the stream wait for the catalog and the topic, and the dashboard wait for Trino. Result: \texttt{kubectl apply -k k8s} brings up the whole stack, and the replay ran end to end.
+
+\lessonpart{Key Takeaways}
+
+Services find each other through Kubernetes DNS names (\texttt{kafka}, \texttt{catalog}, \texttt{object-store}, \texttt{trino}). Kafka needs two listeners, one advertised to pods and one for the host. Every fix was written into the manifests so that the deployment is repeatable.
+
+\subsection{Lesson 6: Performance optimization, Trino memory}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} Trino answers the dashboard every second and the demo queries on request.
+\item \textit{Challenges:} with a 3 GiB limit the Trino pod was killed by the kernel (exit code 137) while the dashboard and the demo queries ran.
+\item \textit{System impact:} the dashboard lost its backend during the demo.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+
+The Trino image sizes the JVM heap at 80\% of the container memory (\texttt{-XX:MaxRAMPercentage=80}). At 3 GiB that leaves about 600 MB for everything outside the heap, which was not enough.
+
+\lessonpart{Final Solution}
+
+The request was raised to 3 GiB and the limit to 5 GiB, which leaves about 1 GB outside the heap. The dashboard caches results and reloads the full analysis only when a commit lands, which cuts the query load.
+
+\lessonpart{Key Takeaways}
+
+Size a JVM container for heap plus off-heap memory, and read the exit code before changing anything: 137 means the cgroup killed the process. On the Spark side, the trigger is 2 s on Kubernetes instead of the 10 s default, so a new batch starts as soon as data is waiting; with a median batch time of 3.8 s the stream ran back to back.
+
+\subsection{Lesson 7: Monitoring and debugging, status lines and offsets}
+
+\lessonpart{Problem Description}
+\begin{itemize}
+\item \textit{Context:} during a replay the team needs to know whether Spark keeps up and whether records are rejected.
+\item \textit{Challenges:} Docker Desktop has no metrics server and the project has no metrics stack.
+\item \textit{System impact:} a stalled or failing stream would only be noticed on the dashboard.
+\end{itemize}
+
+\lessonpart{Approaches Tried}
+
+Reading the Spark logs directly was too noisy. Comparing table counts by hand was slow.
+
+\lessonpart{Final Solution}
+
+Each micro-batch prints one JSON status line (received, rejected, silver total, processing time, batch id) and writes it to the gold table \texttt{stream\_progress} with the Kafka offsets. The dashboard compares the committed offsets with the end offsets of the topic, which gives the consumer lag. Result: the figures of Section~\ref{sec:stream} were built from these lines and from the checkpoint.
+
+\lessonpart{Key Takeaways}
+
+Make the pipeline report its own progress in a form that can be queried. Gaps: no Prometheus, no alerting and no log aggregation; logs are read with \texttt{kubectl logs} while the pod exists.
+
+\subsection{Lesson 8: Scaling, what was and was not verified}
+
+\lessonpart{Problem Description}
+
+The cluster has one node, and the aim was to show how the design would grow.
+
+\lessonpart{Approaches Tried}
+
+The topic has three partitions keyed by event identifier, so up to three consumers can read in parallel. Spark runs in \texttt{local[2]} and can be pointed at a cluster through its master setting.
+
+\lessonpart{Final Solution}
+
+Verified: 82,332 flows at 300 flows/s on one node, with three replays on Compose. Not verified: more partitions, a Spark cluster, several Trino workers, or the full 2.54 million records.
+
+\lessonpart{Key Takeaways}
+
+\begin{itemize}
+\item \textbf{Horizontal scaling:} more Kafka partitions and brokers, Spark executors on a cluster and Trino workers. None was tried, because the node is a laptop.
+\item \textbf{Vertical scaling:} used in practice: the Trino limit went from 3 GiB to 5 GiB.
+\item \textbf{Auto-scaling:} none. There is no horizontal pod autoscaler and Spark dynamic allocation does not apply in local mode.
+\item \textbf{Shared state:} the SQLite catalog allows one writer only; a multi-node setup needs a PostgreSQL catalog.
+\end{itemize}
+
+\subsection{Lesson 9: Data quality and testing}
+
+\lessonpart{Problem Description}
+
+Bad sensor records, leakage between the splits and broken builds would each make the results meaningless.
+
+\lessonpart{Approaches Tried}
+
+Validation at ingestion, removal of training rows duplicated in the test split, and tests at three levels: unit, real Spark and Iceberg, and real Kafka.
+
+\lessonpart{Final Solution}
+
+29 checks per record with a quarantine and a 5\% gate; 27,807 duplicated training rows removed before training; 12 unit tests and the integration tests in CI. The first CI run failed with \texttt{ModuleNotFoundError: cyberwatch} because the package folder was named \texttt{CyberWatch}: macOS ignores the case of file names and Linux does not. The folder was renamed and the workflow now checks the source layout and imports the installed package in isolated mode.
+
+\lessonpart{Key Takeaways}
+
+\begin{itemize}
+\item \textbf{Unit and integration tests:} the unit tests cover the schema, CSV parsing, non-finite values, label independence, replay deduplication, rollback, batch and micro-batch parity, the protocol filter, the HTTP routes and the model export.
+\item \textbf{Leakage:} removing exact duplicates closes one route only; the official split is not independent by attack campaign or capture time.
+\item \textbf{Gap:} there is no declarative data-quality suite (dbt tests or Great Expectations) and no automated performance test.
+\end{itemize}
+
+\subsection{Lesson 10: Security and governance}
+
+\lessonpart{Problem Description}
+
+The stack is a teaching environment, but it handles security data and runs services without authentication.
+
+\lessonpart{Approaches Tried}
+
+Credentials are marked as local defaults (\texttt{cyberwatch-local-only-2026}) and kept in a Kubernetes Secret; Compose binds host ports to 127.0.0.1 only; Kubernetes services are reached through port-forward.
+
+\lessonpart{Final Solution}
+
+The dashboard accepts no SQL from the user, checks the protocol filter against a whitelist, serves only whitelisted static files and sends a content security policy, \texttt{nosniff} and \texttt{no-store} headers. Bronze keeps each raw payload with its Kafka position, so every alert can be traced back to the record that caused it. The data is used under the dataset's academic terms, with the citations the authors request.
+
+\lessonpart{Key Takeaways}
+
+Gaps: no authentication on Trino, the catalog or RustFS, no encryption in transit, no per-user access control and no audit log. A real SOC would also need retention rules for personal data in flow records, which the replayed splits do not contain.
+
+\subsection{Lesson 11: Fault tolerance}
+
+\lessonpart{Problem Description}
+
+Pods can be killed or restarted, and a batch can stop half-way.
+
+\lessonpart{Approaches Tried}
+
+Kafka buffers the events; acknowledged sends make the producer fail loudly; the checkpoint lets the stream resume; the keyed MERGE makes a repeated batch safe; \texttt{failOnDataLoss} stops the job if offsets expire.
+
+\lessonpart{Final Solution}
+
+The integration tests showed no duplicates after a replay, a correct restart from the checkpoint and a fail-closed gate. Three replays on Compose kept silver at 82,332 rows. \fillin{Add the result of the pod-deletion test of Section~\ref{sec:fault}.}
+
+\lessonpart{Key Takeaways}
+
+Gaps: one Kafka broker (replication factor 1), one RustFS instance, a single-writer catalog and one node, so a node failure stops the system. There is no backup of the volumes. Iceberg snapshots allow a table to be rolled back but do not protect against losing the disk.
+
+% ---------------------------------------------------------------- 11
+\section{Limitations and next steps}\label{sec:limits}
+
+\textbf{Known limitations}
+\begin{itemize}
+\item The data is laboratory traffic from 2015, replayed with simulated timestamps. The full 2.54 million records were not processed.
+\item The detector is binary and flags 16.7\% of normal flows; Fuzzers are detected at 64.0\%. TTL features dominate and may reflect the capture setup.
+\item One node, one broker, Spark in local mode and a SQLite catalog: no high availability and no measured scaling.
+\item Gold is rebuilt in full after each batch, and small files are not compacted.
+\item No orchestration, no metrics stack and no declarative data-quality tests.
+\end{itemize}
+
+\textbf{Next steps}
+\begin{itemize}
+\item Orchestrate the batch backfill, compaction and snapshot expiry with Airflow, and add dbt tests or Great Expectations.
+\item Move to a multi-node cluster with three Kafka brokers, a PostgreSQL catalog and a Spark cluster, and measure throughput as partitions and executors are added.
+\item Replay the full 2.54 million records and compute gold incrementally with event-time windows and watermarks.
+\item Calibrate the threshold on a validation split carved from training data, and add a per-family classifier.
+\end{itemize}
+
+% ---------------------------------------------------------------- 12
+\section{Conclusion}
+
+CyberWatch ran end to end on Kubernetes with real data: 82,332 replayed flows were acknowledged by Kafka, scored by Spark Structured Streaming and stored once in each Iceberg layer, with no rejected rows. A triple replay on Docker Compose left silver unchanged, and the predictions stored by the stream reproduce the offline evaluation exactly (F1 0.908, ROC AUC 0.979).
+
+\end{document}

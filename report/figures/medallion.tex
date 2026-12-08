@@ -1,0 +1,23 @@
+% Figure 4: Medallion layers with the row counts of the Kubernetes run (2026-12-07).
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  layer/.style={draw=#1!80!black, fill=#1!10, rounded corners=3pt, align=center,
+                text width=33mm, minimum height=30mm, inner sep=3pt},
+  head/.style={font=\sffamily\footnotesize\bfseries},
+  flow/.style={-{Stealth[length=2.2mm]}, thick, draw=black!70},
+  tag/.style={font=\sffamily\scriptsize, fill=white, draw=black!40, rounded corners=1pt, inner sep=2pt}
+]
+\node[layer=cwbronze] (b) {{\bfseries Bronze}\\[1mm] lake.bronze.events\\[1mm]
+  \scriptsize raw JSON payload, received\_at,\\ Kafka topic, partition, offset\\[1mm]
+  \footnotesize\bfseries 82,332 rows};
+\node[layer=cwgrey, right=14mm of b] (s) {{\bfseries Silver}\\[1mm] lake.silver.events\\[1mm]
+  \scriptsize typed fields, label kept for\\ evaluation only, score,\\ predicted\_label; by day\\[1mm]
+  \footnotesize\bfseries 82,332 rows};
+\node[layer=cwyellow, right=14mm of s] (g) {{\bfseries Gold}\\[1mm] lake.gold.*\\[1mm]
+  \scriptsize minute\_stats, protocol\_stats,\\ alerts (49,015 rows),\\ stream\_progress\\[1mm]
+  \footnotesize\bfseries refreshed per batch};
+\node[layer=cwred, below=6mm of s, minimum height=12mm] (q) {{\bfseries Quarantine} \scriptsize lake.quarantine.events\\ \scriptsize invalid payload + reason: \footnotesize\bfseries 0 rows};
+\draw[flow] (b) -- node[tag, above=1mm]{29 checks} (s);
+\draw[flow] (s) -- node[tag, above=1mm]{gate $\le$5\%} (g);
+\draw[flow] (b.south) |- (q.west);
+\end{tikzpicture}

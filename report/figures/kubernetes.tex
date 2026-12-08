@@ -1,0 +1,50 @@
+% Figure 2: Kubernetes deployment model in the cyberwatch namespace.
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  pod/.style={draw=#1!80!black, fill=#1!12, rounded corners=2pt, align=center,
+              minimum height=11mm, text width=25mm, inner sep=2pt},
+  pod/.default=cwblue,
+  pvc/.style={draw=black!60, fill=black!6, shape=cylinder, shape border rotate=90,
+              aspect=0.18, minimum height=8mm, minimum width=14mm, align=center,
+              font=\sffamily\scriptsize, inner sep=1pt},
+  job/.style={draw=black!60, dashed, fill=white, rounded corners=2pt, align=center,
+              minimum height=8mm, text width=21mm, font=\sffamily\scriptsize},
+  flow/.style={-{Stealth[length=2mm]}, thick, draw=black!70},
+  grp/.style={font=\sffamily\scriptsize\bfseries, text=black!60}
+]
+% Row 1: stateful services
+\node[pod=cworange] (kafka) {kafka-0\\\scriptsize StatefulSet\\Kafka KRaft broker};
+\node[pod=cwgreen, right=8mm of kafka] (stream) {stream\\\scriptsize Deployment, Recreate\\Spark local[2]};
+\node[pod=cwbronze, right=8mm of stream] (store) {object-store-0\\\scriptsize StatefulSet\\RustFS};
+\node[pod=cwpurple, right=8mm of store] (cat) {catalog\\\scriptsize Deployment, Recreate\\Iceberg REST};
+% Row 2
+\node[pod=cwblue, below=16mm of store] (trino) {trino\\\scriptsize Deployment\\Trino 475};
+\node[pod=cwblue, left=8mm of trino] (dash) {dashboard\\\scriptsize Deployment\\HTTP API + UI};
+% PVCs
+\node[pvc, above=4mm of kafka] (pk) {data\\5 Gi};
+\node[pvc, above=4mm of stream] (ps) {stream-state\\2 Gi};
+\node[pvc, above=4mm of store] (po) {data\\10 Gi};
+\node[pvc, above=4mm of cat] (pc) {catalog-data\\1 Gi};
+\foreach \a/\b in {pk/kafka, ps/stream, po/store, pc/cat} \draw[black!50] (\a) -- (\b);
+% Jobs
+\node[job, below=16mm of kafka] (replay) {replay Job\\download + produce};
+\node[job, below=3mm of replay] (init) {kafka-init,\\create-bucket Jobs};
+\node[job, right=8mm of trino] (smoke) {smoke Job\\(not for demo data)};
+% Flows
+\draw[flow] (replay) -- node[left, font=\sffamily\scriptsize]{kafka:29092} (kafka);
+\draw[flow] (kafka) -- (stream);
+\draw[flow] (stream) -- node[above, font=\sffamily\scriptsize]{S3} (store);
+\draw[flow] (stream.north east) to[bend left=22] node[above, font=\sffamily\scriptsize, pos=0.5]{commits} (cat.north west);
+\draw[flow] (trino) -- (store);
+\draw[flow] (trino) -- (cat);
+\draw[flow] (dash) -- node[below, font=\sffamily\scriptsize]{SQL} (trino);
+\draw[flow, dashed] (dash.west) -| node[pos=0.3, below, font=\sffamily\scriptsize]{end offsets} (kafka.south east);
+\draw[flow, dashed] (smoke) -- (trino);
+% Namespace and host
+\node[draw=black!40, rounded corners=5pt, inner sep=4mm,
+      fit=(pk)(pc)(init)(smoke)(dash),
+      label={[grp]above left:namespace cyberwatch (Docker Desktop Kubernetes, one node)}] (ns) {};
+\node[draw=black!60, fill=black!4, rounded corners=2pt, below=8mm of ns.south, align=center, text width=72mm, font=\sffamily\scriptsize] (host)
+  {Host: kubectl port-forward svc/dashboard 8000, svc/trino 8080, svc/object-store 9001};
+\draw[flow, <->] (host) -- (ns.south);
+\end{tikzpicture}

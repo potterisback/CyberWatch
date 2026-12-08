@@ -1,0 +1,97 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Division of work}{2}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Harry Lebon-Barré: framing and architecture}{2}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Jeremy \textcolor {red}{[surname]}: data and machine learning}{2}{subsection.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.3}Ronan Hansel: streaming and deployment}{2}{subsection.1.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.4}Jacques Plichon: storage, reliability and serving}{2}{subsection.1.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Summary}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Problem definition}{3}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Selected problem}{3}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Why a big data approach}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Scope and limitations}{4}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Architecture}{5}{section.4}\protected@file@percent }
+\newlabel{sec:architecture}{{4}{5}{Architecture}{section.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Overall architecture and data flow, from the replayed dataset to the dashboard}}{5}{figure.caption.2}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:arch}{{1}{5}{Overall architecture and data flow, from the replayed dataset to the dashboard}{figure.caption.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}System model: one streaming path}{5}{subsection.4.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Kubernetes deployment model: workloads, persistent volumes, Jobs and port-forwards}}{6}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:k8s}{{2}{6}{Kubernetes deployment model: workloads, persistent volumes, Jobs and port-forwards}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Component interaction}{6}{subsection.4.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Sequence of one micro-batch, from the producer to the Iceberg commit, and of one dashboard refresh}}{7}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:seq}{{3}{7}{Sequence of one micro-batch, from the producer to the Iceberg commit, and of one dashboard refresh}{figure.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Architectural style: Kappa}{7}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:kappa}{{4.3}{7}{Architectural style: Kappa}{subsection.4.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Medallion layers}{8}{subsection.4.4}\protected@file@percent }
+\newlabel{sec:medallion}{{4.4}{8}{Medallion layers}{subsection.4.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Medallion layers with the row counts after the Kubernetes run of 7 December 2026}}{8}{figure.caption.5}\protected@file@percent }
+\newlabel{fig:medallion}{{4}{8}{Medallion layers with the row counts after the Kubernetes run of 7 December 2026}{figure.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Technology and versions}{9}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Deployment environment}{9}{section.5}\protected@file@percent }
+\newlabel{sec:env}{{5}{9}{Deployment environment}{section.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Implementation details}{9}{section.6}\protected@file@percent }
+\newlabel{sec:impl}{{6}{9}{Implementation details}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Source code and documentation}{9}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Environment-specific configuration}{10}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Deployment strategy}{11}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Data}{11}{section.7}\protected@file@percent }
+\newlabel{sec:data}{{7}{11}{Data}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}UNSW-NB15}{11}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Canonical event and replay}{12}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Synthetic and test data}{12}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Results by component}{12}{section.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Replay into Kafka}{12}{subsection.8.1}\protected@file@percent }
+\newlabel{sec:replay}{{8.1}{12}{Replay into Kafka}{subsection.8.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Kubernetes pods of the namespace cyberwatch and the end of the replay Job}}{13}{figure.caption.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Spark Structured Streaming into Iceberg}{13}{subsection.8.2}\protected@file@percent }
+\newlabel{sec:stream}{{8.2}{13}{Spark Structured Streaming into Iceberg}{subsection.8.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Kubernetes run. Left: silver rows after each micro-batch follow the producer rate. Right: processing time of each batch, above the 2-second trigger, so Spark starts the next batch as soon as one ends}}{13}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:k8srun}{{6}{13}{Kubernetes run. Left: silver rows after each micro-batch follow the producer rate. Right: processing time of each batch, above the 2-second trigger, so Spark starts the next batch as soon as one ends}{figure.caption.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Idempotent replay}{14}{subsection.8.3}\protected@file@percent }
+\newlabel{sec:idem}{{8.3}{14}{Idempotent replay}{subsection.8.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Docker Compose run: three replays of the test split. Kafka delivered 246,996 messages to Spark, and silver kept one row per flow}}{14}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:compose}{{7}{14}{Docker Compose run: three replays of the test split. Kafka delivered 246,996 messages to Spark, and silver kept one row per flow}{figure.caption.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Quality gate and quarantine}{14}{subsection.8.4}\protected@file@percent }
+\newlabel{sec:gate}{{8.4}{14}{Quality gate and quarantine}{subsection.8.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Detection model}{15}{subsection.8.5}\protected@file@percent }
+\newlabel{sec:model}{{8.5}{15}{Detection model}{subsection.8.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces ROC (left) and precision-recall (right) curves on the 82,332 test flows, computed from the scores stored in silver by the Kubernetes run. The red point is the fixed 0.5 threshold}}{15}{figure.caption.9}\protected@file@percent }
+\newlabel{fig:roc}{{8}{15}{ROC (left) and precision-recall (right) curves on the 82,332 test flows, computed from the scores stored in silver by the Kubernetes run. The red point is the fixed 0.5 threshold}{figure.caption.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Left: share of each attack family flagged at the 0.5 threshold. Right: the ten most important features of the forest (impurity decrease)}}{15}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:cat}{{9}{15}{Left: share of each attack family flagged at the 0.5 threshold. Right: the ten most important features of the forest (impurity decrease)}{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Distribution of the score by true class in the streamed silver table. Normal flows above 0.5 are the 6,186 false alarms}}{16}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:hist}{{10}{16}{Distribution of the score by true class in the streamed silver table. Normal flows above 0.5 are the 6,186 false alarms}{figure.caption.11}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.6}Streaming inference parity}{16}{subsection.8.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.7}Native Spark ML}{16}{subsection.8.7}\protected@file@percent }
+\newlabel{sec:sparkml}{{8.7}{16}{Native Spark ML}{subsection.8.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.8}Trino SQL and Iceberg metadata}{17}{subsection.8.8}\protected@file@percent }
+\newlabel{sec:trino}{{8.8}{17}{Trino SQL and Iceberg metadata}{subsection.8.8}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {11}{\ignorespaces Trino: counts per layer and the snapshot history of the silver table}}{17}{figure.caption.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.9}Dashboard}{17}{subsection.8.9}\protected@file@percent }
+\newlabel{sec:dashboard}{{8.9}{17}{Dashboard}{subsection.8.9}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {12}{\ignorespaces Dashboard during the replay: live counters, pipeline state and ingestion progress}}{18}{figure.caption.13}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {13}{\ignorespaces Dashboard after the replay: detection outcomes, score distribution and attack categories}}{18}{figure.caption.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.10}Fault-tolerance tests}{18}{subsection.8.10}\protected@file@percent }
+\newlabel{sec:fault}{{8.10}{18}{Fault-tolerance tests}{subsection.8.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {14}{\ignorespaces Recovery of the stream after its pod was deleted during a replay}}{19}{figure.caption.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.11}Local reference path}{19}{subsection.8.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Performance and resources}{20}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Lessons learned}{20}{section.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.1}Lesson 1: Data ingestion, a source that cannot be downloaded directly}{20}{subsection.10.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.2}Lesson 2: Data processing with Spark, the session inside foreachBatch}{21}{subsection.10.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.3}Lesson 3: Stream processing, stable identifiers and the checkpoint}{21}{subsection.10.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.4}Lesson 4: Data storage, small files and full rebuilds}{22}{subsection.10.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.5}Lesson 5: System integration, from Compose to Kubernetes}{22}{subsection.10.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.6}Lesson 6: Performance optimization, Trino memory}{23}{subsection.10.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.7}Lesson 7: Monitoring and debugging, status lines and offsets}{23}{subsection.10.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.8}Lesson 8: Scaling, what was and was not verified}{24}{subsection.10.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.9}Lesson 9: Data quality and testing}{24}{subsection.10.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.10}Lesson 10: Security and governance}{25}{subsection.10.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {10.11}Lesson 11: Fault tolerance}{25}{subsection.10.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Limitations and next steps}{26}{section.11}\protected@file@percent }
+\newlabel{sec:limits}{{11}{26}{Limitations and next steps}{section.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12}Conclusion}{26}{section.12}\protected@file@percent }
+\gdef \@abspage@last{28}

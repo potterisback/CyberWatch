@@ -46,9 +46,12 @@ spec:
             httpGet: {path: /v1/info, port: 8080}
             initialDelaySeconds: 90
             periodSeconds: 20
+          # The image sizes the heap with -XX:MaxRAMPercentage=80. At 3Gi that
+          # leaves too little off-heap headroom, and the cgroup OOM-kills Trino
+          # (exit 137) while the dashboard and demo queries run.
           resources:
-            requests: {cpu: 500m, memory: 2Gi}
-            limits: {memory: 3Gi}
+            requests: {cpu: 500m, memory: 3Gi}
+            limits: {memory: 5Gi}
       volumes:
         - name: catalog
           configMap:

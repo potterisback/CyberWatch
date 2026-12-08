@@ -1,0 +1,11 @@
+feature importance
+ackdat 3.46
+state{=}INT 3.84
+dur 4.03
+ct\_srv\_src 4.61
+dmean 5.09
+dbytes 5.15
+dttl 6.02
+dload 9.33
+ct\_state\_ttl 12.23
+sttl 19.0

@@ -1,0 +1,40 @@
+% Figure 3: sequence of one micro-batch, from replay to the dashboard.
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  head/.style={draw=#1!80!black, fill=#1!12, rounded corners=2pt, align=center,
+               minimum height=8mm, text width=19mm, font=\sffamily\footnotesize},
+  call/.style={-{Stealth[length=1.8mm]}, thick, draw=black!80},
+  reply/.style={-{Stealth[length=1.8mm]}, dashed, draw=black!60},
+  self/.style={-{Stealth[length=1.6mm]}, draw=black!80},
+  msg/.style={above, inner sep=1.5pt, fill=white, fill opacity=0.9, text opacity=1}
+]
+\def\gap{2.45}
+\foreach \i/\n/\t/\c in {0/prod/Replay\\producer/cworange, 1/kafka/Kafka/cworange,
+                         2/spark/Spark\\stream/cwgreen, 3/s3/RustFS\\(S3)/cwbronze,
+                         4/cat/Iceberg\\catalog/cwpurple, 5/trino/Trino/cwblue,
+                         6/dash/Dashboard/cwblue}{
+  \node[head=\c] (\n) at (\i*\gap, 0) {\t};
+  \draw[black!35, thin] (\n.south) -- ++(0,-12.6);
+}
+\newcommand{\msgline}[5][call]{% style, from, to, y, label
+  \draw[#1] (#2*\gap, #4) -- node[msg]{#5} (#3*\gap, #4);}
+\msgline{0}{1}{-1.1}{send(key=event\_id, JSON)}
+\msgline[reply]{1}{0}{-1.6}{ack (acks=all)}
+\msgline{2}{1}{-2.3}{poll new offsets ($\le$5,000)}
+\msgline[reply]{1}{2}{-2.8}{records + topic/partition/offset}
+\msgline{2}{3}{-3.5}{MERGE bronze (raw payload)}
+\msgline{2}{4}{-4.0}{commit bronze snapshot}
+\draw[self] (2*\gap,-4.5) -- ++(0.55,0) -- ++(0,-0.45) node[right, align=left, pos=0.5]{validate 29 checks\\split valid / invalid} -- ++(-0.55,0);
+\msgline{2}{3}{-5.4}{MERGE quarantine (invalid + reason)}
+\draw[self] (2*\gap,-5.9) -- ++(0.55,0) -- ++(0,-0.45) node[right, align=left, pos=0.5]{gate: rejected $\le$ 5\%?\\score with forest} -- ++(-0.55,0);
+\msgline{2}{3}{-6.8}{MERGE silver ON event\_id}
+\msgline{2}{3}{-7.3}{overwrite gold marts}
+\msgline{2}{4}{-7.8}{commit silver and gold snapshots}
+\draw[self] (2*\gap,-8.3) -- ++(0.55,0) -- ++(0,-0.4) node[right, pos=0.5]{write checkpoint offsets} -- ++(-0.55,0);
+\msgline{6}{5}{-9.3}{fixed SQL (counts, marts)}
+\msgline{5}{4}{-9.8}{load table metadata}
+\msgline[reply]{4}{5}{-10.3}{current snapshot}
+\msgline{5}{3}{-10.8}{read Parquet files}
+\msgline[reply]{5}{6}{-11.3}{rows (cached, polled every 1 s)}
+\msgline{6}{1}{-12.0}{end offsets $\rightarrow$ consumer lag}
+\end{tikzpicture}
